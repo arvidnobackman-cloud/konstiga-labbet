@@ -26,6 +26,7 @@
   .planet { background: linear-gradient(150deg, #5162e0, #1b1f6b); }
   .kod { background: linear-gradient(150deg, #3b3b46, #101015); }
   .tråkig { background: linear-gradient(150deg, #9aa3a8, #4c5559); }
+  .ursäkt { background: linear-gradient(150deg, #d8459a, #5a1248); }
 </style>
 </head>
 <body>
@@ -36,15 +37,17 @@
     <a class="kort planet" href="planet.html"><div class="ikon">🪐</div><h2>Hur gammal är du på Mars?</h2><p>Din ålder och vikt på andra planeter – och hur många gånger ditt hjärta slagit.</p><div class="info" id="i-planet"></div></a>
     <a class="kort kod" href="kod.html"><div class="ikon">🕵️</div><h2>Hemliga kodmaskinen</h2><p>Gör om meddelanden till hemlig emoji-kod som bara din kompis kan läsa.</p><div class="info" id="i-kod"></div></a>
     <a class="kort tråkig" href="trakig.html"><div class="ikon">😴</div><h2>Tråkighetsmätaren</h2><p>Håll inne en knapp så länge du orkar. Den gör ALLT för att få dig att släppa.</p><div class="info" id="i-tråkig"></div></a>
+    <a class="kort ursäkt" href="ursakt.html"><div class="ikon">🙈</div><h2>Ursäktsgeneratorn</h2><p>Glömt läxan? Maskinen hittar på en helt galen ursäkt åt dig.</p><div class="info" id="i-ursäkt"></div></a>
   </div>
   <div class="liten" style="margin-top:22px">Allt sparas bara på den här mobilen.</div>
 <script>
 function läs(n) { try { return JSON.parse(localStorage.getItem(n) || 'null'); } catch (e) { return null; } }
-const h = läs('labbet-hund'), p = läs('labbet-planet'), k = läs('labbet-kod'), t = läs('labbet-trakig');
+const h = läs('labbet-hund'), p = läs('labbet-planet'), k = läs('labbet-kod'), t = läs('labbet-trakig'), u = läs('labbet-ursakt');
 if (h && h.antal) document.getElementById('i-hund').textContent = '🐾 ' + h.antal + ' skall översatta';
 if (p && p.född) { const d = (Date.now() - new Date(p.född)) / 864e5; if (d > 0) document.getElementById('i-planet').textContent = '🔴 Du är ' + (d / 686.98).toFixed(1).replace('.', ',') + ' år på Mars'; }
 if (k && k.antal) document.getElementById('i-kod').textContent = '🔐 ' + k.antal + ' hemliga meddelanden';
 if (t && t.rekord) document.getElementById('i-tråkig').textContent = '🏆 Rekord: ' + (t.rekord >= 60 ? Math.floor(t.rekord / 60) + ' min ' : '') + Math.floor(t.rekord % 60) + ' s';
+if (u && u.antal) document.getElementById('i-ursäkt').textContent = '🙈 ' + u.antal + ' ursäkter påhittade';
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>

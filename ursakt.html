@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2a0a24">
+<title>Ursäktsgeneratorn</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #b0357a; --mörk: #2a0a24; }
+  .lägen { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .lägen button { font-size: 15px; padding: 9px 12px; background: rgba(255,255,255,.14); color: #fff; }
+  .lägen button.vald { background: #ffd23f; color: #2a1a00; }
+  .galen { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .galen input { flex: 1; accent-color: #ffd23f; padding: 0; }
+  #galentext { min-width: 130px; font-weight: 800; text-align: left; }
+  .hjul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 12px; }
+  .ruta { background: #fff; color: #2a0a24; border-radius: 14px; padding: 8px 4px; min-height: 92px; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; box-shadow: inset 0 -5px 0 rgba(0,0,0,.15); overflow: hidden; }
+  .ruta .rubrik { font-size: 11px; font-weight: 800; opacity: .55; text-transform: uppercase; }
+  .ruta .emo { font-size: 34px; line-height: 1.1; }
+  .ruta .ord { font-size: 13px; font-weight: 700; line-height: 1.15; }
+  .ruta.snurrar .emo, .ruta.snurrar .ord { filter: blur(1.5px); }
+  .ruta.stopp { animation: studs .25s; }
+  @keyframes studs { 40% { transform: scale(1.1); } }
+  #stor { font-size: 24px; padding: 18px 26px; width: 100%; box-shadow: 0 6px 0 #b38a00; }
+  #ursäkt { font-size: 22px; font-weight: 800; line-height: 1.4; min-height: 64px; margin: 14px 4px 6px; }
+  #ursäkt.tom { opacity: .5; font-weight: 600; font-size: 17px; }
+  .mätare { height: 18px; border-radius: 10px; background: rgba(255,255,255,.15); overflow: hidden; margin-top: 8px; }
+  #mätstapel { height: 100%; width: 0; background: linear-gradient(90deg, #ff4d4d, #ffd23f, #4dff88); background-size: 560px 100%; transition: width 1s; }
+  #betyg { font-weight: 800; margin-top: 6px; min-height: 22px; }
+  .knappar button { font-size: 16px; padding: 11px 14px; }
+  #favoriter { list-style: none; padding: 0; margin: 0; text-align: left; }
+  #favoriter li { background: rgba(255,255,255,.1); border-radius: 12px; padding: 10px 44px 10px 12px; margin: 6px 0; position: relative; line-height: 1.35; }
+  #favoriter li button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; font-size: 18px; padding: 4px 6px; color: #fff; }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>🙈 Ursäktsgeneratorn</h1>
+<div class="under">Har du glömt något? Maskinen hittar på en ursäkt åt dig.<br>(Använd på egen risk 😇)</div>
+
+<div class="låda">
+  <label>😬 Vad behöver du en ursäkt för?</label>
+  <div class="lägen" id="lägen"></div>
+  <div class="galen">
+    <label for="galenhet" style="margin:0">🤪 Galenhet</label>
+    <input type="range" id="galenhet" min="1" max="3" step="1" value="2">
+    <span id="galentext"></span>
+  </div>
+</div>
+
+<div class="låda">
+  <div class="hjul">
+    <div class="ruta" id="h0"><div class="rubrik">Vem?</div><div class="emo">❓</div><div class="ord">&nbsp;</div></div>
+    <div class="ruta" id="h1"><div class="rubrik">Gjorde vad?</div><div class="emo">❓</div><div class="ord">&nbsp;</div></div>
+    <div class="ruta" id="h2"><div class="rubrik">Var?</div><div class="emo">❓</div><div class="ord">&nbsp;</div></div>
+  </div>
+  <button id="stor">🙈 Ge mig en ursäkt!</button>
+  <div id="ursäkt" class="tom">Tryck på knappen…</div>
+  <div class="mätare"><div id="mätstapel"></div></div>
+  <div id="betyg">&nbsp;</div>
+  <div class="rad knappar">
+    <button class="grå" id="läs" disabled>🔊 Läs upp</button>
+    <button class="grå" id="spara" disabled>⭐ Spara</button>
+    <button class="grå" id="dela" disabled>📤 Skicka</button>
+  </div>
+</div>
+
+<div class="låda" id="favlåda">
+  <label>⭐ Mina bästa ursäkter</label>
+  <ul id="favoriter"></ul>
+  <div class="liten" id="ingafav">Inga än. Tryck ⭐ på en ursäkt du gillar!</div>
+</div>
+<div class="liten" id="räknare"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = Object.assign({ antal: 0, favoriter: [] }, JSON.parse(localStorage.getItem('labbet-ursakt') || '{}'));
+const spara = () => localStorage.setItem('labbet-ursakt', JSON.stringify(data));
+
+// ===== Ordlistorna. Siffran är hur galet det är (1 = nästan trovärdigt, 3 = helt galet) =====
+const LÄGEN = {
+  läxa:   { knapp: '📚 Läxan', start: 'Jag kunde inte göra läxan',
+            saker: ['mitt matteblock', 'min penna', 'läxboken', 'hela skolväskan', 'suddgummit', 'mina glasögon'] },
+  städa:  { knapp: '🧹 Städa', start: 'Jag kunde inte städa rummet',
+            saker: ['dammsugaren', 'alla mina strumpor', 'sopborsten', 'städskåpet', 'min säng', 'sopsäcken'] },
+  sen:    { knapp: '⏰ Kom för sent', start: 'Jag kom för sent',
+            saker: ['min cykel', 'mina skor', 'ytterdörren', 'bussen', 'min väckarklocka', 'min jacka'] },
+  godis:  { knapp: '🍬 Godiset är slut', start: 'Godiset tog slut',
+            saker: ['godispåsen', 'hela godisskålen', 'chokladkakan', 'lördagsgodiset', 'alla gelébananer'] },
+  sönder: { knapp: '💥 Något gick sönder', start: 'Det var inte mitt fel att det gick sönder',
+            saker: ['vasen', 'lampan', 'mammas favoritkopp', 'fjärrkontrollen', 'blomkrukan', 'pappas glasögon'] },
+  sova:   { knapp: '🛏️ Lägga mig', start: 'Jag kan inte gå och lägga mig än',
+            saker: ['min kudde', 'täcket', 'tandborsten', 'pyjamasen', 'nattlampan', 'mitt gosedjur'] },
+  disk:   { knapp: '🍽️ Diska', start: 'Jag kunde inte diska',
+            saker: ['diskborsten', 'alla tallrikar', 'diskmedlet', 'kranen', 'diskmaskinen'] },
+};
+const VEM = [
+  ['lillebror', '👶', 1], ['grannens katt', '🐱', 1], ['en hund', '🐶', 1], ['vinden', '💨', 1], ['en fågel', '🐦', 1], ['en mås', '🕊️', 1],
+  ['en pingvin', '🐧', 2], ['en arg get', '🐐', 2], ['en ninja', '🥷', 2], ['en robotdammsugare', '🤖', 2], ['farfars papegoja', '🦜', 2],
+  ['en bäver', '🦫', 2], ['en ekorre med solglasögon', '🐿️', 2],
+  ['en dinosaurie', '🦖', 3], ['en utomjording', '👽', 3], ['ett spöke', '👻', 3], ['en enhörning', '🦄', 3], ['en drake', '🐉', 3],
+  ['kungen', '👑', 3], ['en jättebläckfisk', '🐙', 3], ['en tidsresenär från år 3000', '⏳', 3], ['en dansande zombie', '🧟', 3],
+];
+const GJORDE = [
+  ['tappade bort', '🫳', 1], ['tog', '✋', 1], ['gömde', '🙈', 1], ['råkade sitta på', '🪑', 1], ['lekte med', '🎾', 1],
+  ['åt upp', '😋', 2], ['slickade på', '👅', 2], ['kidnappade', '🎒', 2], ['byggde ett bo i', '🪺', 2], ['dansade på', '💃', 2], ['nös på', '🤧', 2],
+  ['förtrollade', '🪄', 3], ['teleporterade bort', '🌀', 3], ['gjorde en hatt av', '🎩', 3], ['rapade på', '🫧', 3], ['frös ner', '🧊', 3],
+  ['spelade fotboll med', '⚽', 3], ['gifte sig med', '💍', 3],
+];
+const VAR = [
+  ['i köket', '🍳', 1], ['i hallen', '🚪', 1], ['i morse', '🌅', 1], ['på vägen hem', '🛣️', 1], ['i trädgården', '🌳', 1],
+  ['under sängen', '🛏️', 2], ['mitt i natten', '🌙', 2], ['i badkaret', '🛁', 2], ['bakom kylskåpet', '🧊', 2], ['på taket', '🏠', 2],
+  ['på Mars', '🪐', 3], ['i en annan dimension', '🌌', 3], ['inne i en tårta', '🎂', 3], ['på botten av havet', '🌊', 3],
+  ['inne i TV:n', '📺', 3], ['på en vulkan', '🌋', 3],
+];
+const SLUT = [' Jag lovar!', ' Det är sant, jag svär!', ' Fråga vem som helst!', ' Och sen bara försvann den.', ' Jag har bevis (nästan).',
+  ' Det kan hända vem som helst.', ' Jag var lika chockad som du.', ' Det stod i tidningen.'];
+const GALEN = ['', '😇 Nästan trovärdig', '🤨 Knasig', '🤪 Helt galen'];
+
+let läge = 'läxa', senaste = null, upptagen = false;
+const slump = a => a[(Math.random() * a.length) | 0];
+function välj(lista, g) {
+  // Oftast exakt den galenhet man valt, ibland lite lugnare
+  const nivå = Math.random() < 0.6 ? g : 1 + ((Math.random() * g) | 0);
+  return slump(lista.filter(x => x[2] === nivå));
+}
+const historik = [];
+function hittaPå(lägeNamn, g) {
+  const L = LÄGEN[lägeNamn];
+  let r, text, försök = 0;
+  do {
+    const vem = välj(VEM, g), gjorde = välj(GJORDE, g), vart = välj(VAR, g), sak = slump(L.saker);
+    text = `${L.start} för att ${vem[0]} ${gjorde[0]} ${sak} ${vart[0]}.`;
+    if (Math.random() < 0.35) text += slump(SLUT);
+    const galet = vem[2] + gjorde[2] + vart[2] - 3; // 0..6
+    const tro = Math.max(1, Math.min(99, Math.round(94 - galet * 14 + (Math.random() * 12 - 6))));
+    r = { text, delar: [vem, gjorde, vart], tro };
+  } while (historik.includes(text) && ++försök < 20);
+  historik.push(text); if (historik.length > 15) historik.shift();
+  return r;
+}
+function betyg(tro) {
+  if (tro > 75) return '😇 Det kanske funkar!';
+  if (tro > 45) return '🤨 Hmm, lite tveksamt…';
+  if (tro > 20) return '😬 Ingen kommer tro på det';
+  return '🤡 Inte en chans – men kul!';
+}
+
+// ===== Ljud =====
+let ac = null;
+function ton(f, tid = 0.06, typ = 'square', vol = 0.05) {
+  try {
+    ac = ac || new AudioContext();
+    const o = ac.createOscillator(), gg = ac.createGain();
+    o.type = typ; o.frequency.value = f; gg.gain.setValueAtTime(vol, ac.currentTime);
+    gg.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + tid);
+    o.connect(gg).connect(ac.destination); o.start(); o.stop(ac.currentTime + tid + 0.02);
+  } catch (e) {}
+}
+
+// ===== Hjulen =====
+const LISTOR = [VEM, GJORDE, VAR];
+function visaRuta(i, del) {
+  const r = $('h' + i);
+  r.querySelector('.emo').textContent = del[1];
+  r.querySelector('.ord').textContent = del[0];
+}
+function snurra(r, klar) {
+  const start = performance.now(), stopp = [650, 1050, 1450];
+  for (let i = 0; i < 3; i++) $('h' + i).classList.add('snurrar');
+  let sist = -999;
+  const id = setInterval(() => {
+    const t = performance.now() - start;
+    if (t - sist > 70) {
+      sist = t; ton(300 + Math.random() * 300, 0.03, 'square', 0.025);
+      for (let i = 0; i < 3; i++) if (t < stopp[i]) visaRuta(i, slump(LISTOR[i]));
+    }
+    for (let i = 0; i < 3; i++) {
+      const ruta = $('h' + i);
+      if (t >= stopp[i] && ruta.classList.contains('snurrar')) {
+        ruta.classList.remove('snurrar'); visaRuta(i, r.delar[i]);
+        ruta.classList.remove('stopp'); void ruta.offsetWidth; ruta.classList.add('stopp');
+        ton(520 + i * 160, 0.12, 'triangle', 0.08);
+      }
+    }
+    if (t >= stopp[2]) { clearInterval(id); klar(); }
+  }, 30);
+}
+function skrivUt(text, klar) {
+  const u = $('ursäkt'); u.classList.remove('tom'); u.textContent = '';
+  const tecken = Array.from(text); let i = 0;
+  const id = setInterval(() => {
+    u.textContent += tecken[i++];
+    if (i >= tecken.length) { clearInterval(id); klar(); }
+  }, 22);
+}
+
+function ny() {
+  if (upptagen) return;
+  upptagen = true;
+  for (const b of ['stor', 'läs', 'spara', 'dela']) $(b).disabled = true;
+  $('mätstapel').style.width = '0'; $('betyg').innerHTML = '&nbsp;';
+  $('ursäkt').classList.add('tom'); $('ursäkt').textContent = '🎰 Tänker ut något…';
+  const valtLäge = läge === 'slump' ? slump(Object.keys(LÄGEN)) : läge;
+  const r = hittaPå(valtLäge, +$('galenhet').value);
+  senaste = r;
+  snurra(r, () => skrivUt(r.text, () => {
+    $('mätstapel').style.width = r.tro + '%';
+    $('mätstapel').style.backgroundPosition = '0 0';
+    $('betyg').textContent = `Trovärdighet: ${r.tro}% – ${betyg(r.tro)}`;
+    ton(r.tro > 45 ? 880 : 220, 0.25, 'sine', 0.1);
+    data.antal++; spara(); visaRäknare();
+    for (const b of ['stor', 'läs', 'spara', 'dela']) $(b).disabled = false;
+    $('spara').textContent = data.favoriter.includes(r.text) ? '✅ Sparad' : '⭐ Spara';
+    upptagen = false;
+  }));
+}
+
+function läsUpp(text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const y = new SpeechSynthesisUtterance(text);
+  y.lang = 'sv-SE'; y.rate = 1.05; y.pitch = 1.15;
+  const röst = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('sv'));
+  if (röst) y.voice = röst;
+  speechSynthesis.speak(y);
+}
+
+function visaFavoriter() {
+  const ul = $('favoriter'); ul.innerHTML = '';
+  data.favoriter.forEach((t, i) => {
+    const li = document.createElement('li'); li.textContent = t;
+    const b = document.createElement('button'); b.textContent = '🗑️'; b.title = 'Ta bort';
+    b.onclick = () => { data.favoriter.splice(i, 1); spara(); visaFavoriter(); if (senaste && senaste.text === t) $('spara').textContent = '⭐ Spara'; };
+    li.onclick = e => { if (e.target !== b) läsUpp(t); };
+    li.append(b); ul.append(li);
+  });
+  $('ingafav').classList.toggle('dold', data.favoriter.length > 0);
+}
+function visaRäknare() {
+  $('räknare').textContent = data.antal ? `🙈 Maskinen har hittat på ${data.antal} ursäkter åt dig` : '';
+}
+
+// ===== Knappar =====
+const lägesKnappar = [...Object.entries(LÄGEN).map(([k, v]) => [k, v.knapp]), ['slump', '🎲 Vad som helst']];
+for (const [k, text] of lägesKnappar) {
+  const b = document.createElement('button'); b.textContent = text; b.dataset.läge = k;
+  if (k === läge) b.classList.add('vald');
+  b.onclick = () => { läge = k; for (const c of $('lägen').children) c.classList.toggle('vald', c === b); };
+  $('lägen').append(b);
+}
+const visaGalen = () => $('galentext').textContent = GALEN[$('galenhet').value];
+$('galenhet').oninput = visaGalen; visaGalen();
+$('stor').onclick = ny;
+$('läs').onclick = () => senaste && läsUpp(senaste.text);
+$('spara').onclick = () => {
+  if (!senaste || data.favoriter.includes(senaste.text)) return;
+  data.favoriter.unshift(senaste.text); data.favoriter = data.favoriter.slice(0, 30);
+  spara(); visaFavoriter(); $('spara').textContent = '✅ Sparad'; ton(1200, 0.15, 'sine', 0.08);
+};
+$('dela').onclick = async () => {
+  if (!senaste) return;
+  const t = senaste.text + ' 🙈';
+  if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} return; }
+  try { await navigator.clipboard.writeText(t); $('dela').textContent = '✅ Kopierat!'; setTimeout(() => $('dela').textContent = '📤 Skicka', 1500); } catch (e) {}
+};
+visaFavoriter(); visaRäknare();
+window.ursaktTest = { hittaPå, LÄGEN, VEM, GJORDE, VAR, betyg, ny, data: () => data };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
