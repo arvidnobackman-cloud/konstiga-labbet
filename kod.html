@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#101015">
+<title>Hemliga kodmaskinen</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #3b3b52; --mörk: #08080c; }
+  .flikar { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .flikar button { font-size: 15px; padding: 10px 13px; background: rgba(255,255,255,.12); color: #fff; }
+  .flikar button.vald { background: #7dffb0; color: #08200f; }
+  #utdata { background: #000; color: #7dffb0; font-family: ui-monospace, Menlo, monospace; border-radius: 14px; padding: 14px; min-height: 70px;
+    text-align: left; font-size: 20px; line-height: 1.5; word-break: break-all; white-space: pre-wrap; border: 2px solid #1f6b3d; }
+  #utdata.tom { color: #3a6b4a; }
+  .knappar button { font-size: 17px; }
+  #hemligt { letter-spacing: 2px; }
+  .blink { animation: blink .5s 3; }
+  @keyframes blink { 50% { background: #1f6b3d; } }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>🕵️ Hemliga kodmaskinen</h1>
+<div class="under">Skriv ett meddelande, gör om det till hemlig kod och skicka till en kompis.<br>Kompisen klistrar in koden här och avkodar!</div>
+
+<div class="flikar">
+  <button class="vald" data-läge="emoji">🔐 Emoji-kod</button>
+  <button data-läge="rövar">🗣️ Rövarspråket</button>
+  <button data-läge="bak">🔄 Baklänges</button>
+</div>
+
+<div class="låda">
+  <div id="nyckelrad">
+    <label for="hemligt">🔑 Hemligt ord (ni måste ha samma!)</label>
+    <input id="hemligt" autocomplete="off" autocapitalize="off" placeholder="t.ex. bananpizza">
+  </div>
+  <label for="indata" id="indataText">✏️ Meddelande eller kod</label>
+  <textarea id="indata" placeholder="Skriv ditt hemliga meddelande här – eller klistra in en kod du fått"></textarea>
+  <div class="rad knappar">
+    <button id="lås">🔒 Gör hemlig</button>
+    <button id="lås-upp">🔓 Avkoda</button>
+  </div>
+  <div id="utdata" class="tom">Här kommer resultatet…</div>
+  <div class="rad knappar">
+    <button class="grå" id="kopiera">📋 Kopiera</button>
+    <button class="grå" id="dela">📤 Skicka</button>
+    <button class="grå" id="flytta">⬆️ Använd som meddelande</button>
+  </div>
+  <div class="liten" id="förklaring"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = JSON.parse(localStorage.getItem('labbet-kod') || '{"antal":0}');
+let läge = 'emoji';
+
+// ===== Emoji-koden =====
+// Varje tecken byts mot en emoji. Hur mycket varje tecken flyttas bestäms av det hemliga ordet
+// och av en slumpad första emoji – så samma meddelande blir olika varje gång!
+const TECKEN = Array.from('abcdefghijklmnopqrstuvwxyzåäö0123456789 .,!?-:)(\'');
+const EMOJI = Array.from('🍎🍌🍇🍉🍓🍒🍍🥝🥕🌽🍄🥨🧀🍕🍔🌭🍟🍿🍩🍪🎂🍫🍬🍭🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🐔🐧🐤🦆🦉🐴🦄🐝🐛🦋🐌');
+const N = TECKEN.length;
+function nyckel(ord) {
+  const k = Array.from(ord.toLowerCase()).map(c => TECKEN.indexOf(c)).filter(i => i >= 0);
+  return k.length ? k : null;
+}
+function låsEmoji(text, ord) {
+  const k = nyckel(ord); if (!k) return null;
+  const salt = (Math.random() * N) | 0;
+  let ut = EMOJI[salt];
+  Array.from(text.toLowerCase()).forEach((c, i) => {
+    const t = TECKEN.indexOf(c);
+    ut += t < 0 ? c : EMOJI[(t + k[i % k.length] + salt + i * 7) % N];
+  });
+  return ut;
+}
+function låsUppEmoji(kod, ord) {
+  const k = nyckel(ord); if (!k) return null;
+  const tecken = Array.from(kod.replace(/[️‍ ]/g, '').trim());
+  if (!tecken.length) return '';
+  const salt = EMOJI.indexOf(tecken[0]);
+  if (salt < 0) return false;
+  return tecken.slice(1).map((e, i) => {
+    const t = EMOJI.indexOf(e);
+    return t < 0 ? e : TECKEN[(((t - k[i % k.length] - salt - i * 7) % N) + N * 1000) % N];
+  }).join('');
+}
+
+// ===== Rövarspråket: varje konsonant blir konsonant + o + konsonant (h → hoh) =====
+const KONS = 'bcdfghjklmnpqrstvwxz';
+const rövare = text => Array.from(text).map(c => KONS.includes(c.toLowerCase()) ? c + 'o' + c.toLowerCase() : c).join('');
+const frånRövare = text => text.replace(new RegExp(`([${KONS}])o\\1`, 'gi'), '$1');
+
+// ===== Baklänges =====
+const baklänges = text => Array.from(text).reverse().join('');
+
+const FÖRKLARING = {
+  emoji: 'Bara den som kan det hemliga ordet kan läsa meddelandet. Fel ord = rappakalja! 🤪',
+  rövar: 'Rövarspråket kommer från Astrid Lindgrens böcker: varje konsonant dubblas med ett o emellan. "Hej" blir "Hohejoj".',
+  bak: 'Hela meddelandet skrivs baklänges. Lätt att avkoda – men ser konstigt ut!',
+};
+function visa(text, fel) {
+  const u = $('utdata');
+  u.textContent = text; u.classList.toggle('tom', !!fel);
+  u.classList.remove('blink'); void u.offsetWidth; if (!fel) u.classList.add('blink');
+}
+function bip(f) { try { const a = window._ac || (window._ac = new AudioContext()); const o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.06, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.12); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.13); } catch (e) {} }
+
+$('lås').onclick = () => {
+  const text = $('indata').value;
+  if (!text.trim()) { visa('Skriv ett meddelande först ✏️', true); return; }
+  let ut;
+  if (läge === 'emoji') { ut = låsEmoji(text, $('hemligt').value); if (ut === null) { visa('Skriv ett hemligt ord först 🔑', true); return; } }
+  else if (läge === 'rövar') ut = rövare(text);
+  else ut = baklänges(text);
+  visa(ut); bip(880); setTimeout(() => bip(1320), 90);
+  data.antal++; localStorage.setItem('labbet-kod', JSON.stringify(data));
+};
+$('lås-upp').onclick = () => {
+  const kod = $('indata').value;
+  if (!kod.trim()) { visa('Klistra in en kod först 📋', true); return; }
+  let ut;
+  if (läge === 'emoji') {
+    ut = låsUppEmoji(kod, $('hemligt').value);
+    if (ut === null) { visa('Skriv det hemliga ordet först 🔑', true); return; }
+    if (ut === false) { visa('Det där ser inte ut som en emoji-kod 🤔', true); return; }
+  } else if (läge === 'rövar') ut = frånRövare(kod);
+  else ut = baklänges(kod);
+  visa(ut); bip(660); setTimeout(() => bip(440), 90);
+};
+$('kopiera').onclick = async () => {
+  const t = $('utdata').textContent;
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  $('kopiera').textContent = '✅ Kopierat!'; setTimeout(() => $('kopiera').textContent = '📋 Kopiera', 1500);
+};
+$('dela').onclick = async () => {
+  const t = $('utdata').textContent;
+  if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} }
+  else $('kopiera').click();
+};
+$('flytta').onclick = () => { $('indata').value = $('utdata').textContent; };
+for (const b of document.querySelectorAll('.flikar button')) b.onclick = () => {
+  läge = b.dataset.läge;
+  for (const c of document.querySelectorAll('.flikar button')) c.classList.toggle('vald', c === b);
+  $('nyckelrad').classList.toggle('dold', läge !== 'emoji');
+  $('förklaring').textContent = FÖRKLARING[läge];
+};
+$('förklaring').textContent = FÖRKLARING.emoji;
+window.kodTest = { låsEmoji, låsUppEmoji, rövare, frånRövare, baklänges, EMOJI, TECKEN };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

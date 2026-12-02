@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#6b3410">
+<title>Hundöversättaren</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #e0913a; --mörk: #3a1a06; }
+  .flikar { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  .flikar button { font-size: 16px; padding: 10px 14px; background: rgba(0,0,0,.3); color: #fff; }
+  .flikar button.vald { background: #ffd23f; color: #3a1a06; }
+  #hunden { font-size: 110px; line-height: 1; display: inline-block; transition: transform .1s; user-select: none; }
+  #hunden.skäller { animation: skäll .25s; }
+  @keyframes skäll { 40% { transform: scale(1.15) rotate(-6deg); } }
+  .mätare { height: 18px; border-radius: 9px; background: rgba(0,0,0,.35); overflow: hidden; margin: 10px auto; max-width: 320px; }
+  #nivå { height: 100%; width: 0; background: linear-gradient(90deg, #7dffb0, #ffd23f, #ff6b3d); transition: width .05s; }
+  #status { font-weight: 700; min-height: 24px; }
+  .bubbla { position: relative; background: #fff; color: #2a1a00; border-radius: 22px; padding: 16px 18px; font-size: 22px; font-weight: 800;
+    min-height: 64px; margin: 18px auto 6px; max-width: 520px; line-height: 1.3; }
+  .bubbla::before { content: ''; position: absolute; top: -16px; left: 50%; margin-left: -12px; border: 12px solid transparent; border-bottom: 16px solid #fff; border-top: 0; }
+  .bubbla .typ { display: block; font-size: 13px; font-weight: 700; color: #a0662a; margin-bottom: 4px; }
+  #skällknapp { font-size: 22px; padding: 18px 26px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #historik { text-align: left; font-size: 15px; line-height: 1.5; margin: 0; padding-left: 20px; opacity: .9; }
+  #hundtext { font-size: 24px; font-weight: 800; min-height: 40px; margin: 12px 0; word-wrap: break-word; }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>🐶 Hundöversättaren</h1>
+<div class="under">Världens första (och sämsta) översättare för hundspråk.</div>
+
+<div class="flikar">
+  <button class="vald" data-flik="hund">🐕 Hund → Svenska</button>
+  <button data-flik="människa">🧒 Svenska → Hund</button>
+</div>
+
+<div id="flik-hund">
+  <div class="låda">
+    <div id="hunden">🐶</div>
+    <div class="mätare"><div id="nivå"></div></div>
+    <div id="status">Tryck på knappen och skäll i mobilen!</div>
+    <div class="rad">
+      <button id="lyssna">🎤 Starta lyssnaren</button>
+    </div>
+    <div class="liten" id="mikinfo">Ingen mikrofon? Håll in eller tryck flera gånger på skäll-knappen istället:</div>
+    <div class="rad"><button class="grå" id="skällknapp">🐾 Skäll-knappen</button></div>
+  </div>
+  <div class="bubbla" id="bubbla"><span class="typ" id="typ">Översättning</span><span id="översättning">…</span></div>
+  <div class="låda" id="historiklåda" style="margin-top:16px">
+    <b>Tidigare översättningar</b>
+    <ol id="historik"></ol>
+  </div>
+</div>
+
+<div id="flik-människa" class="dold">
+  <div class="låda">
+    <label for="text">Vad vill du säga till hunden?</label>
+    <textarea id="text" placeholder="Till exempel: Vill du ha en godisbit?"></textarea>
+    <div class="rad"><button id="tillHund">🐕 Översätt till hundspråk</button></div>
+    <div id="hundtext"></div>
+    <div class="rad"><button class="grå dold" id="spelaIgen">🔊 Spela igen</button></div>
+    <div class="liten">Samma ord blir alltid samma skall – det är en riktig hund-ordbok! 📖</div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = JSON.parse(localStorage.getItem('labbet-hund') || '{"antal":0}');
+
+// ===== Ljud =====
+let ac = null;
+function ljud() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (ac && ac.state === 'suspended') ac.resume(); return ac; }
+let brusBuf = null;
+function brus() {
+  if (!brusBuf) { brusBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate); const d = brusBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const k = ac.createBufferSource(); k.buffer = brusBuf; return k;
+}
+// Ett påhittat hundskall: en sågtand som går ner i ton + lite brus
+function skall(t, ton = 1, längd = 0.18, vol = 0.5) {
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 950 * ton; f.Q.value = 1.3;
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + längd);
+  f.connect(g).connect(ac.destination);
+  const o = ac.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(430 * ton, t); o.frequency.exponentialRampToValueAtTime(190 * ton, t + längd);
+  o.connect(f); o.start(t); o.stop(t + längd + 0.02);
+  const b = brus(), bg = ac.createGain(); bg.gain.value = 0.5; b.connect(bg).connect(f); b.start(t); b.stop(t + längd);
+}
+function yl(t, ton = 1, längd = 1.1) {
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.15); g.gain.setValueAtTime(0.25, t + längd - 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + längd);
+  g.connect(ac.destination);
+  const o = ac.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(380 * ton, t); o.frequency.linearRampToValueAtTime(720 * ton, t + längd * 0.4); o.frequency.linearRampToValueAtTime(520 * ton, t + längd);
+  const v = ac.createOscillator(), vg = ac.createGain(); v.frequency.value = 6; vg.gain.value = 14; v.connect(vg).connect(o.frequency);
+  o.connect(g); o.start(t); v.start(t); o.stop(t + längd); v.stop(t + längd);
+}
+function prata(text) {   // läser upp översättningen med en pigg röst
+  try {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[^\p{L}\p{N}\s.,!?'-]/gu, ''));
+    u.lang = 'sv-SE'; u.pitch = 1.7; u.rate = 1.05;
+    const röst = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('sv'));
+    if (röst) u.voice = röst;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+// ===== Översättningar =====
+const ORDBOK = {
+  ett: [
+    'Hallå! Jag finns också!', 'KORV. Nu.', 'Jag hörde något. Det var nog ingenting.', 'Ursäkta, har du sett min boll?',
+    'Den där brevbäraren igen…', 'Jag är snäll. Ge mig en godisbit.', 'Hej! Jag älskar dig! Har du mat?', 'Jag har ätit upp din strumpa. Förlåt. Den var god.',
+    'En fågel tittade på mig. Konstigt.', 'Släpp ut mig! Nej, släpp in mig! Nej, ut!',
+  ],
+  några: [
+    'Promenad? PROMENAD?! PROMENAD!!!', 'Någon står vid dörren! Det är säkert en tjuv! Eller mormor!', 'Kasta bollen! Kasta bollen! Kasta bollen!',
+    'Jag har en jättebra idé: vi äter middag nu.', 'Det luktar korv i köket och jag är inte där!', 'Katten tittade snett på mig. Igen.',
+    'Jag vill leka! Du vill också leka! Alla vill leka!', 'Vem har flyttat min kudde?! Jag kräver svar!', 'Jag har grävt en grop. Den är jättefin. Kom och titta!',
+    'Varför har du på dig skor? Ska vi ut? Ska jag med?',
+  ],
+  många: [
+    'LARM! LARM! Ett löv blåste förbi fönstret!', 'DET ÄR EN EKORRE I TRÄDGÅRDEN OCH DEN HAR INTE BETALAT HYRA!', 'Alla hundar i hela stan: VI SAMLAS VID PARKEN KLOCKAN 3!',
+    'Jag har varit ensam i FEM MINUTER. Det kändes som ett år!', 'Dammsugaren är tillbaka! Rädda er själva!', 'Jag är världens bästa vakthund och nu vaktar jag MYCKET!',
+    'Godis godis godis godis godis godis!', 'Jag skäller för att grannhunden skällde och han skällde för att jag skällde!', 'Det ringde på dörren i en film och jag tror den är på riktigt!',
+    'Någon åt en ostsmörgås i närheten och ingen sa något till mig!',
+  ],
+  yl: [
+    'Aoooo… jag är egentligen en varg och månen är min kompis.', 'Jag sjunger en sång om korv. Den heter "Korv". Den är väldigt sorglig.',
+    'Mitt hjärta är tomt… precis som min matskål.', 'Jag hör en ambulans långt bort och jag måste svara på den.', 'Det här är min opera. Applådera nu.',
+    'Aoooo… varför är badet så blött?', 'Jag saknar dig, och du har bara gått på toa.',
+  ],
+  gnäll: [
+    'Snälla… bara en liten bit… jag har inte ätit på typ tre minuter.', 'Jag är så trött. Kan du bära mig?', 'Min boll rullade under soffan och nu är livet slut.',
+    'Det regnar. Jag tänker inte gå ut. Aldrig mer.', 'Du är på mobilen igen. Titta på mig istället.', 'Jag har ont i tassen. Nej vänta, det var en smula.',
+    'Får jag sova i sängen? Bara en liten stund? Hela natten?',
+  ],
+};
+const senaste = {};
+function välj(typ) {
+  const lista = ORDBOK[typ];
+  let i; do { i = (Math.random() * lista.length) | 0; } while (lista.length > 1 && i === senaste[typ]);
+  senaste[typ] = i; return lista[i];
+}
+const TYPNAMN = { ett: 'Ett kort skall', några: 'Några skall', många: 'Massor av skall!', yl: 'Ett långt ylande', gnäll: 'Tyst gnäll' };
+
+// Bestäm vad hunden "sa" utifrån ljuden: hur många, hur långa och hur höga.
+function tolka(ljudBitar) {
+  const n = ljudBitar.length;
+  const längsta = Math.max(...ljudBitar.map(b => b.längd));
+  const högst = Math.max(...ljudBitar.map(b => b.topp));
+  if (längsta > 1.0) return 'yl';
+  if (högst < 0.35) return 'gnäll';
+  if (n === 1) return 'ett';
+  if (n <= 3) return 'några';
+  return 'många';
+}
+let skriver = 0;
+function översätt(ljudBitar) {
+  const typ = tolka(ljudBitar);
+  const text = välj(typ);
+  $('typ').textContent = TYPNAMN[typ] + ' 🐾';
+  // texten skrivs ut bokstav för bokstav
+  const mål = $('översättning'); mål.textContent = '';
+  const mitt = ++skriver; let i = 0;
+  const steg = () => { if (mitt !== skriver) return; mål.textContent = text.slice(0, ++i); if (i < text.length) setTimeout(steg, 28); };
+  steg();
+  prata(text);
+  data.antal++; localStorage.setItem('labbet-hund', JSON.stringify(data));
+  const li = document.createElement('li'); li.textContent = text; $('historik').prepend(li);
+  while ($('historik').children.length > 5) $('historik').lastChild.remove();
+  return typ;
+}
+
+// ===== Samla ljud-bitar till en "mening" =====
+// Varje skall blir en bit {längd, topp}. När det varit tyst en stund översätts alla bitar tillsammans.
+let bitar = [], pågår = null, tystTimer = 0;
+function ljudStart(t) { pågår = { start: t, topp: 0 }; hoppa(); clearTimeout(tystTimer); $('status').textContent = '👂 Lyssnar…'; }
+function ljudTopp(v) { if (pågår) pågår.topp = Math.max(pågår.topp, v); }
+function ljudSlut(t) {
+  if (!pågår) return;
+  const längd = (t - pågår.start) / 1000;
+  if (längd > 0.06) bitar.push({ längd, topp: pågår.topp });
+  pågår = null;
+  clearTimeout(tystTimer);
+  tystTimer = setTimeout(färdig, 1100);
+}
+function färdig() {
+  if (!bitar.length) return;
+  const b = bitar; bitar = [];
+  översätt(b);
+  $('status').textContent = mik ? '🎤 Skäll igen!' : 'Skäll igen!';
+}
+function hoppa() { const h = $('hunden'); h.classList.remove('skäller'); void h.offsetWidth; h.classList.add('skäller'); }
+
+// ===== Mikrofonen =====
+let mik = null, analys = null, buf = null, golv = 0.01, iLjud = false, tystSedan = 0;
+$('lyssna').onclick = async () => {
+  ljud();
+  if (mik) { stoppaMik(); return; }
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('ingen');
+    mik = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+    const källa = ac.createMediaStreamSource(mik);
+    analys = ac.createAnalyser(); analys.fftSize = 1024; buf = new Float32Array(analys.fftSize);
+    källa.connect(analys);
+    $('lyssna').textContent = '⏹ Stoppa lyssnaren';
+    $('status').textContent = '🎤 Skäll nu!';
+    requestAnimationFrame(lyssnaLoop);
+  } catch (e) {
+    mik = null;
+    $('status').textContent = '😕 Mikrofonen fungerar inte här. Använd skäll-knappen!';
+    $('mikinfo').textContent = 'Mikrofonen funkar bara på den riktiga sidan (https) och om du säger "Tillåt". Skäll-knappen funkar alltid:';
+  }
+};
+function stoppaMik() {
+  if (mik) mik.getTracks().forEach(t => t.stop());
+  mik = null; $('lyssna').textContent = '🎤 Starta lyssnaren'; $('nivå').style.width = '0';
+  $('status').textContent = 'Lyssnaren är av.';
+}
+function lyssnaLoop(t) {
+  if (!mik) return;
+  requestAnimationFrame(lyssnaLoop);
+  analys.getFloatTimeDomainData(buf);
+  let s = 0; for (const v of buf) s += v * v;
+  const rms = Math.sqrt(s / buf.length);
+  if (!iLjud) golv = golv * 0.98 + rms * 0.02;          // bakgrundsljudet
+  const gräns = Math.max(0.03, golv * 3);
+  const styrka = Math.min(1, rms / 0.4);
+  $('nivå').style.width = styrka * 100 + '%';
+  if (rms > gräns) {
+    tystSedan = 0;
+    if (!iLjud) { iLjud = true; ljudStart(t); }
+    ljudTopp(styrka);
+  } else if (iLjud) {
+    if (!tystSedan) tystSedan = t;
+    if (t - tystSedan > 120) { iLjud = false; ljudSlut(tystSedan); }
+  }
+}
+
+// ===== Skäll-knappen =====
+// Kort tryck = skall, håll länge = ylande, tryck flera gånger = många skall
+const kn = $('skällknapp');
+kn.addEventListener('pointerdown', e => {
+  e.preventDefault(); ljud();
+  try { kn.setPointerCapture(e.pointerId); } catch (x) {}
+  ljudStart(performance.now()); ljudTopp(0.8);
+  if (ac) skall(ac.currentTime, 0.9 + Math.random() * 0.3);
+  kn.dataset.håller = '1';
+  kn._yl = setTimeout(() => { if (kn.dataset.håller && ac) yl(ac.currentTime, 1, 1.3); }, 700);
+});
+function knappSläpp() {
+  if (!kn.dataset.håller) return;
+  delete kn.dataset.håller; clearTimeout(kn._yl);
+  ljudSlut(performance.now());
+}
+kn.addEventListener('pointerup', knappSläpp);
+kn.addEventListener('pointercancel', knappSläpp);
+kn.addEventListener('contextmenu', e => e.preventDefault());
+
+// ===== Svenska → Hund =====
+// Varje ord blir alltid samma skall (ordet räknas om till ett tal)
+const SKALL = ['Voff', 'Vov', 'Wuff', 'Arf', 'Bjäff', 'Vuff', 'Rruff', 'Yip', 'Grrr', 'Aooo', 'Vovvov', 'Huff', 'Bork', 'Ruff'];
+function ordTal(ord) { let h = 7; for (const c of ord.toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; }
+let senasteHund = [];
+function tillHund(text) {
+  const delar = text.match(/[\p{L}\p{N}']+|[.!?]/gu) || [];
+  const ut = [], ljudlista = [];
+  for (const d of delar) {
+    if (/[.!?]/.test(d)) {
+      if (ut.length) ut[ut.length - 1] += d;
+      if (d === '?' && ljudlista.length) ljudlista[ljudlista.length - 1].fråga = true;
+      if (d === '!' && ljudlista.length) ljudlista[ljudlista.length - 1].arg = true;
+      continue;
+    }
+    const h = ordTal(d), s = SKALL[h % SKALL.length];
+    ut.push(d.length > 6 ? s + '-' + s.toLowerCase() : s);
+    ljudlista.push({ ton: 0.8 + (h % 7) * 0.08, dubbel: d.length > 6, yl: s === 'Aooo', morr: s === 'Grrr' });
+  }
+  return { text: ut.join(' '), ljud: ljudlista };
+}
+function spelaHund(lista) {
+  if (!ljud()) return;
+  let t = ac.currentTime + 0.05;
+  for (const l of lista) {
+    if (l.yl) { yl(t, l.ton, 0.9); t += 1.0; continue; }
+    const ton = l.fråga ? l.ton * 1.35 : l.ton;
+    skall(t, ton, l.morr ? 0.4 : 0.17, l.arg ? 0.7 : 0.45); t += l.morr ? 0.45 : 0.24;
+    if (l.dubbel) { skall(t, ton * 1.05); t += 0.24; }
+    t += 0.06;
+  }
+}
+$('tillHund').onclick = () => {
+  const r = tillHund($('text').value);
+  if (!r.text) { $('hundtext').textContent = 'Skriv något först! 🐾'; return; }
+  $('hundtext').textContent = '🐕 ' + r.text;
+  senasteHund = r.ljud; spelaHund(r.ljud);
+  $('spelaIgen').classList.remove('dold');
+};
+$('spelaIgen').onclick = () => spelaHund(senasteHund);
+
+// ===== Flikarna =====
+for (const b of document.querySelectorAll('.flikar button')) b.onclick = () => {
+  for (const c of document.querySelectorAll('.flikar button')) c.classList.toggle('vald', c === b);
+  $('flik-hund').classList.toggle('dold', b.dataset.flik !== 'hund');
+  $('flik-människa').classList.toggle('dold', b.dataset.flik !== 'människa');
+};
+if ($('historik').children.length === 0) $('historiklåda').classList.add('dold');
+new MutationObserver(() => $('historiklåda').classList.remove('dold')).observe($('historik'), { childList: true });
+if ('speechSynthesis' in window) speechSynthesis.getVoices();
+window.hundTest = { tolka, översätt, tillHund, ljudStart, ljudTopp, ljudSlut, färdig };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

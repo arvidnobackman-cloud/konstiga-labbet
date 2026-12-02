@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d2e">
+<title>Hur gammal är du på Mars?</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #2b3290; --mörk: #05061a; }
+  #stjärnor { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+  .fält { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; }
+  .planeter { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; max-width: 900px; margin: 0 auto; }
+  .planet { display: flex; gap: 14px; align-items: center; text-align: left; background: rgba(255,255,255,.08); border-radius: 20px; padding: 14px; }
+  .klot { flex: 0 0 auto; border-radius: 50%; box-shadow: inset -8px -8px 16px rgba(0,0,0,.45), 0 0 18px rgba(255,255,255,.12); position: relative; }
+  .klot.ring::after { content: ''; position: absolute; left: -35%; right: -35%; top: 42%; height: 16%; border-radius: 50%; border: 3px solid rgba(240,220,170,.8); transform: rotate(-15deg); }
+  .planet h3 { margin: 0 0 2px; font-size: 19px; }
+  .planet .ålder { font-size: 26px; font-weight: 900; color: #ffe066; }
+  .planet .mer { font-size: 13.5px; opacity: .85; line-height: 1.4; }
+  .räknare { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; max-width: 900px; margin: 0 auto 14px; }
+  .räk { background: rgba(255,255,255,.08); border-radius: 16px; padding: 12px 8px; }
+  .räk .tal { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; color: #7dd3ff; word-break: break-all; }
+  .räk .text { font-size: 13px; opacity: .85; }
+  h2 { margin: 22px 0 10px; }
+</style>
+</head>
+<body>
+<canvas id="stjärnor"></canvas>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>🪐 Hur gammal är du på Mars?</h1>
+<div class="under">Ett år är en tur runt solen. Men alla planeter åker olika fort!</div>
+
+<div class="låda">
+  <div class="fält">
+    <div><label for="född">🎂 När är du född?</label><input type="date" id="född"></div>
+    <div><label for="vikt">⚖️ Vikt i kg (om du vill)</label><input type="number" id="vikt" min="5" max="300" inputmode="decimal" placeholder="t.ex. 40"></div>
+  </div>
+</div>
+
+<div id="resultat" class="dold">
+  <h2>🪐 Din ålder på planeterna</h2>
+  <div class="planeter" id="planeter"></div>
+  <h2>⏱ Just nu har du…</h2>
+  <div class="räknare" id="räknare"></div>
+  <div class="liten" style="margin-top:16px">Hjärtslag, andetag och sånt är ungefärliga – ingen har räknat på riktigt. 😉</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+// Hur många jorddagar ett varv runt solen tar, hur stark tyngdkraften är (jorden = 1), färg och storlek på bilden
+const PLANETER = [
+  { namn: 'Merkurius', dagar: 87.97, g: 0.38, färg: ['#c9c2b8', '#6e6862'], stl: 34, fakta: 'närmast solen – där är det 430 grader på dagen!' },
+  { namn: 'Venus', dagar: 224.7, g: 0.91, färg: ['#f3d59a', '#b4823c'], stl: 50, fakta: 'där är ett dygn längre än ett år. Knas!' },
+  { namn: 'Jorden', dagar: 365.25, g: 1, färg: ['#5fb0ff', '#2a8a4a'], stl: 52, fakta: 'här bor du (antagligen).' },
+  { namn: 'Mars', dagar: 686.98, g: 0.38, färg: ['#ff8a5c', '#a3381a'], stl: 42, fakta: 'den röda planeten. Där finns världens högsta vulkan.' },
+  { namn: 'Jupiter', dagar: 4332.59, g: 2.53, färg: ['#f0d2a8', '#b07a4a'], stl: 76, fakta: 'så stor att 1300 jordklot får plats i den.' },
+  { namn: 'Saturnus', dagar: 10759.22, g: 1.07, färg: ['#f5e2a8', '#c09a55'], stl: 64, ring: true, fakta: 'den skulle flyta i ett jättestort badkar!' },
+  { namn: 'Uranus', dagar: 30688.5, g: 0.89, färg: ['#b8f0f0', '#4aa8b8'], stl: 56, fakta: 'den rullar runt solen liggande på sidan.' },
+  { namn: 'Neptunus', dagar: 60182, g: 1.14, färg: ['#7aa2ff', '#2a3aa8'], stl: 56, fakta: 'där blåser det 2000 km/h. Ta med mössa.' },
+  { namn: 'Pluto', dagar: 90560, g: 0.06, färg: ['#e8d8c8', '#8a7a6a'], stl: 28, fakta: 'en dvärgplanet. Den har ett hjärta på ytan! 🤍' },
+];
+const DAG = 864e5;
+const fmt = (n, dec = 0) => n.toLocaleString('sv-SE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const datum = d => d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
+
+const sparat = JSON.parse(localStorage.getItem('labbet-planet') || '{}');
+if (sparat.född) $('född').value = sparat.född;
+if (sparat.vikt) $('vikt').value = sparat.vikt;
+
+function föddDatum() {
+  const v = $('född').value; if (!v) return null;
+  const [å, m, d] = v.split('-').map(Number);
+  const f = new Date(å, m - 1, d);
+  return (isNaN(f) || f > new Date() || å < 1900) ? null : f;
+}
+function visaPlaneter() {
+  const f = föddDatum();
+  localStorage.setItem('labbet-planet', JSON.stringify({ född: $('född').value, vikt: $('vikt').value }));
+  if (!f) { $('resultat').classList.add('dold'); return; }
+  $('resultat').classList.remove('dold');
+  const levt = (Date.now() - f) / DAG, vikt = parseFloat($('vikt').value);
+  $('planeter').innerHTML = '';
+  for (const p of PLANETER) {
+    const år = levt / p.dagar;
+    const nästa = new Date(f.getTime() + (Math.floor(år) + 1) * p.dagar * DAG);
+    const minÅlder = (nästa - f) / DAG / 365.25;
+    let födelsedag = `🎂 Fyller ${Math.floor(år) + 1} år ${datum(nästa)}`;
+    if (minÅlder > 100) födelsedag = `🎂 Din första födelsedag där kommer när du är ${fmt(minÅlder)} jordår. Oj!`;
+    else if (år < 1) födelsedag = `🎂 Din första födelsedag där är ${datum(nästa)} (då är du ${fmt(minÅlder)} jordår)`;
+    const div = document.createElement('div'); div.className = 'planet';
+    div.innerHTML = `<div class="klot${p.ring ? ' ring' : ''}" style="width:${p.stl}px;height:${p.stl}px;background:radial-gradient(circle at 35% 30%, ${p.färg[0]}, ${p.färg[1]})"></div>
+      <div><h3>${p.namn}</h3><div class="ålder">${fmt(år, år < 10 ? 2 : 1)} år</div>
+      <div class="mer">${födelsedag}<br>${isFinite(vikt) && vikt > 0 ? `⚖️ Du skulle väga ${fmt(vikt * p.g, 1)} kg<br>` : ''}🔭 ${p.namn} – ${p.fakta}</div></div>`;
+    $('planeter').append(div);
+  }
+}
+
+// Saker som räknas upp hela tiden
+const RÄKNARE = [
+  { text: 'sekunder har du levt', per: 1 },
+  { text: 'gånger har ditt hjärta slagit ❤️', per: 85 / 60 },
+  { text: 'andetag har du tagit 🌬️', per: 18 / 60 },
+  { text: 'gånger har du blinkat 👁️', per: 15 / 60 * (2 / 3) },
+  { text: 'km har du åkt runt solen 🌍', per: 29.78 },
+  { text: 'timmar har du sovit ungefär 😴', per: 0.4 / 3600 },
+  { text: 'meter hår har växt på ditt huvud 💇 (alla hårstrån ihop)', per: 100000 * 0.00035 / 86400 },
+  { text: 'varv har jorden snurrat runt sig själv 🌀', per: 1 / 86164 },
+];
+function byggRäknare() {
+  $('räknare').innerHTML = RÄKNARE.map((r, i) => `<div class="räk"><div class="tal" id="r${i}">0</div><div class="text">${r.text}</div></div>`).join('');
+}
+function uppdateraRäknare() {
+  const f = föddDatum(); if (!f) return;
+  const s = (Date.now() - f) / 1000;
+  RÄKNARE.forEach((r, i) => { $('r' + i).textContent = fmt(Math.floor(s * r.per)); });
+}
+byggRäknare();
+$('född').addEventListener('change', () => { visaPlaneter(); uppdateraRäknare(); });
+$('född').addEventListener('input', () => { visaPlaneter(); uppdateraRäknare(); });
+$('vikt').addEventListener('input', visaPlaneter);
+visaPlaneter(); uppdateraRäknare();
+setInterval(uppdateraRäknare, 100);
+
+// Stjärnhimmel i bakgrunden
+const c = $('stjärnor'), p = c.getContext('2d');
+function rita() {
+  c.width = innerWidth; c.height = innerHeight; p.fillStyle = '#fff';
+  for (let i = 0; i < 160; i++) { p.globalAlpha = Math.random() * 0.8 + 0.2; const r = Math.random() * 1.4; p.beginPath(); p.arc(Math.random() * c.width, Math.random() * c.height, r, 0, 7); p.fill(); }
+}
+rita(); addEventListener('resize', rita);
+window.planetTest = { PLANETER, visaPlaneter };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

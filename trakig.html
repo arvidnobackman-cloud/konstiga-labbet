@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3c4447">
+<title>Tråkighetsmätaren</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #8a9499; --mörk: #262c2e; overflow-x: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: background .6s; }
+  #tid { font-size: 58px; font-weight: 900; font-variant-numeric: tabular-nums; margin: 6px 0; text-shadow: 0 4px 12px rgba(0,0,0,.4); }
+  #prat { font-size: 21px; font-weight: 800; min-height: 84px; max-width: 520px; margin: 0 auto 10px; line-height: 1.35; display: flex; align-items: center; justify-content: center; }
+  #knappen { width: 220px; height: 220px; border-radius: 50%; font-size: 26px; line-height: 1.2; background: radial-gradient(circle at 35% 30%, #ff7a7a, #c41e1e);
+    color: #fff; box-shadow: 0 12px 0 #7a1010, 0 20px 40px rgba(0,0,0,.45); touch-action: none; transition: transform .15s, box-shadow .1s; margin: 8px auto 26px; display: block; }
+  #knappen.håller { transform: translateY(9px); box-shadow: 0 3px 0 #7a1010, 0 8px 20px rgba(0,0,0,.45); }
+  #knappen.vicka { animation: vicka .35s infinite; }
+  @keyframes vicka { 25% { transform: translateY(9px) rotate(-5deg); } 75% { transform: translateY(9px) rotate(5deg); } }
+  body.skaka { animation: skaka .4s 3; }
+  @keyframes skaka { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #lockbete { position: fixed; left: 50%; top: 18%; transform: translateX(-50%) scale(.6); opacity: 0; pointer-events: none; z-index: 5; background: #fff; color: #222;
+    border-radius: 18px; padding: 14px 18px; font-weight: 800; font-size: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.4); transition: all .25s; max-width: 86vw; }
+  #lockbete.syns { opacity: 1; transform: translateX(-50%) scale(1); }
+  #resultat .stor { font-size: 34px; font-weight: 900; }
+  #resultat .titel { font-size: 46px; margin: 4px 0; }
+  #rekord { font-weight: 700; color: #ffe066; margin-top: 6px; }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>😴 Tråkighetsmätaren</h1>
+<div class="under">Håll inne knappen så länge du orkar. Släpp = slut!</div>
+<div id="tid">0,0 s</div>
+<div id="prat">Tryck och HÅLL INNE den röda knappen.</div>
+<button id="knappen">HÅLL<br>INNE<br>👇</button>
+<div class="låda dold" id="resultat">
+  <div class="stor" id="res-tid"></div>
+  <div class="titel" id="res-titel"></div>
+  <div id="res-text"></div>
+</div>
+<div id="rekord"></div>
+<div id="lockbete"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = JSON.parse(localStorage.getItem('labbet-trakig') || '{"rekord":0,"försök":0}');
+
+// Det mätaren säger medan du håller. [efter så många sekunder, text]
+const PRAT = [
+  [0, 'Bra. Håll i.'], [3, 'Det här är världens tråkigaste knapp.'], [7, 'Det händer ingenting. Det kommer inte hända något.'],
+  [11, 'Du kan släppa nu. Ingen skulle märka det.'], [15, 'Visste du att du blinkat typ fem gånger nu?'], [19, 'Jag räknar till 1000. Ett… två… nej, jag orkar inte.'],
+  [24, 'Din tumme ser trött ut. Bara säger det.'], [29, 'Nu är det en halv minut. Grattis till ingenting! 🎉'], [34, 'Vad tänker du på? Jag tänker på ost.'],
+  [39, 'Ser du hur grå allt är? Så känns min själ.'], [44, 'Det kliar nog lite i näsan nu, eller hur?'], [50, 'Om du släpper nu får du… ingenting. Men ändå.'],
+  [56, 'Nästan en minut! Det har ingen gjort förut. (Lögn.)'], [62, '1 MINUT! Du är tråkigare än en sten. 🗿'], [68, 'Någon i världen har precis ätit en jättegod glass.'],
+  [75, 'Jag har slut på saker att säga. …'], [80, '…'], [84, '… … …'], [88, 'Okej jag kom på en sak: BANAN.'],
+  [94, 'Vet du vad som är roligare än det här? Allt.'], [101, 'Snälla släpp. Jag vill ta en paus.'], [108, 'Du vinner. Nej, skojade. Fortsätt.'],
+  [116, 'Två minuter snart. Har du ätit idag?'], [122, '2 MINUTER! Sniglar är imponerade. 🐌'], [130, 'Nu ska jag sjunga en sång: la la la. Slut.'],
+  [138, 'Om en giraff höll knappen hade den gett upp nu.'], [147, 'Jag börjar tro att du är en robot. 🤖'], [156, 'Hej robot. Bip bop. Släpp knappen.'],
+  [165, 'Pling! Det var inget. Jag ville bara se om du blev glad.'], [175, 'Tre minuter snart… varför gör du så här mot dig själv?'],
+  [182, '3 MINUTER! Du är officiellt jättetråkig. 🏆'], [195, 'Jag tänker inte prata mer. Jag är arg.'], [215, '…okej, jag är inte arg. Är du fortfarande där?'],
+  [240, '4 minuter. Jag kallar dig Kapten Tråkig.'], [270, 'Världsrekord? Kanske. Ingen vet. Ingen bryr sig.'], [300, '5 MINUTER!!! Du är en legend. Eller en staty.'],
+  [360, 'Sex minuter. Mobilen undrar om du har somnat.'], [420, 'Sju minuter. Nu får du faktiskt släppa. Jag lovar att du vann.'],
+];
+// Saker som försöker lura dig att släppa
+const LOCKBETEN = [
+  '🍦 Gratis glass i köket! Släpp för att hämta!', '📦 Ett paket har kommit till dig!', '🐶 Kolla! En valp!', '🦄 Det står en enhörning bakom dig!',
+  '🎁 Släpp knappen och vinn en hemlig present!', '⚠️ Knappen är varm! Släpp den! (Nej, den är inte varm.)', '🍕 Det luktar pizza… varifrån kommer det?',
+  '🔋 Batteriet tar slut om du inte släpper! (Kanske.)', '👻 Bakom dig…', '🏆 Tryck här för att vinna! (Du måste släppa först.)',
+];
+const TITLAR = [
+  [0, '🐜', 'Otålig myra', 'Det där var ju bara början! Försök igen.'],
+  [10, '🐇', 'Snabb kanin', 'Du har inte tålamod för tråkigheter. Bra för dig!'],
+  [30, '🐄', 'Lugn ko', 'Du kan stå ut med lite tråkigt. Mu.'],
+  [60, '🐌', 'Seg snigel', 'Imponerande tråkigt. Snigeln är stolt.'],
+  [120, '🗿', 'Stenansiktet', 'Du är tråkigare än en sten. Det är en komplimang.'],
+  [240, '🦥', 'Sengångarkungen', 'Inte ens en sengångare orkar så här länge.'],
+  [420, '👑', 'Världens tråkigaste människa', 'Det här kommer historien att minnas. Eller inte.'],
+];
+const FÄRGER = ['#8a9499', '#6f8c9e', '#8e7f99', '#9a8f74', '#7a9a83', '#998080', '#5f6f7a'];
+
+let håller = false, start = 0, nästaPrat = 0, nästaLock = 0, lockTimer = 0, sist = 0;
+const fmt = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')} s` : `${s.toFixed(1).replace('.', ',')} s`;
+
+let ac = null;
+function ton(f, längd = 0.1, vol = 0.06, typ = 'sine') {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = typ; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + längd);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + längd + 0.02);
+  } catch (e) {}
+}
+function börja() {
+  if (håller) return;
+  håller = true; start = performance.now(); nästaPrat = 0; nästaLock = 25 + Math.random() * 15;
+  $('knappen').classList.add('håller'); $('resultat').classList.add('dold');
+  $('knappen').innerHTML = 'HÅLLER…<br>😐';
+  ton(440, 0.15, 0.08, 'square');
+  requestAnimationFrame(loop);
+}
+function sluta() {
+  if (!håller) return;
+  håller = false;
+  const s = (performance.now() - start) / 1000;
+  $('knappen').classList.remove('håller', 'vicka'); document.body.classList.remove('skaka');
+  $('knappen').innerHTML = 'HÅLL<br>INNE<br>👇'; $('lockbete').classList.remove('syns');
+  document.body.style.setProperty('--ljus', FÄRGER[0]);
+  const t = [...TITLAR].reverse().find(x => s >= x[0]);
+  const nytt = s > data.rekord;
+  data.försök++; if (nytt) data.rekord = s;
+  localStorage.setItem('labbet-trakig', JSON.stringify(data));
+  $('res-tid').textContent = 'Du höll i ' + fmt(s) + '!';
+  $('res-titel').textContent = t[1];
+  $('res-text').innerHTML = `<b>${t[2]}</b><br>${t[3]}` + (nytt && data.försök > 1 ? '<br><br>🎉 NYTT REKORD!' : '');
+  $('resultat').classList.remove('dold');
+  $('prat').textContent = nytt ? 'Nytt rekord! Vill du bli ännu tråkigare?' : 'Släppte du? Typiskt. Försök igen!';
+  visaRekord();
+  ton(nytt ? 660 : 220, 0.4, 0.09, nytt ? 'triangle' : 'sawtooth');
+}
+function loop(nu) {
+  if (!håller) return;
+  requestAnimationFrame(loop);
+  const s = (nu - start) / 1000;
+  if (nu - sist > 50) { $('tid').textContent = fmt(s); sist = nu; }
+  // Nästa pratbubbla
+  while (nästaPrat < PRAT.length && s >= PRAT[nästaPrat][0]) {
+    $('prat').textContent = PRAT[nästaPrat][1];
+    if (nästaPrat > 0) ton(520 + (nästaPrat % 5) * 60, 0.08);
+    document.body.style.setProperty('--ljus', FÄRGER[nästaPrat % FÄRGER.length]);
+    nästaPrat++;
+  }
+  // Ansiktet på knappen blir tröttare
+  const ansikte = s < 20 ? '😐' : s < 45 ? '😑' : s < 70 ? '🥱' : s < 120 ? '😴' : s < 200 ? '😵' : '💀';
+  if (!$('knappen').innerHTML.includes(ansikte)) $('knappen').innerHTML = 'HÅLLER…<br>' + ansikte;
+  // Lockbeten och knasigheter
+  if (s >= nästaLock) {
+    nästaLock = s + 18 + Math.random() * 20;
+    const knas = Math.random();
+    if (knas < 0.6) {
+      $('lockbete').textContent = LOCKBETEN[(Math.random() * LOCKBETEN.length) | 0];
+      $('lockbete').classList.add('syns'); ton(1200, 0.1, 0.08); setTimeout(() => ton(1500, 0.1, 0.08), 120);
+      clearTimeout(lockTimer); lockTimer = setTimeout(() => $('lockbete').classList.remove('syns'), 2600);
+    } else if (knas < 0.8) {
+      $('knappen').classList.add('vicka'); setTimeout(() => $('knappen').classList.remove('vicka'), 2500);
+    } else {
+      document.body.classList.remove('skaka'); void document.body.offsetWidth; document.body.classList.add('skaka');
+      try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) {}
+    }
+  }
+}
+function visaRekord() {
+  $('rekord').textContent = data.rekord ? `🏆 Ditt rekord: ${fmt(data.rekord)} · ${data.försök} försök` : '';
+}
+
+const k = $('knappen');
+k.addEventListener('pointerdown', e => { e.preventDefault(); try { k.setPointerCapture(e.pointerId); } catch (x) {} börja(); });
+k.addEventListener('pointerup', sluta);
+k.addEventListener('pointercancel', sluta);
+k.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); börja(); } });
+addEventListener('keyup', e => { if (e.key === ' ') sluta(); });
+addEventListener('blur', sluta);
+document.addEventListener('visibilitychange', () => { if (document.hidden) sluta(); });
+visaRekord();
+window.tråkTest = { börja, sluta, loop, get håller() { return håller; }, set start(v) { start = v; }, data };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
