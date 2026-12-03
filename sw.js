@@ -1,6 +1,6 @@
 // sw.js – gör att Konstiga labbet fungerar utan internet (bara när den ligger på en https-adress).
-const NAMN = 'labbet-2';
-const FILER = ['./', 'index.html', 'stil.css', 'hund.html', 'planet.html', 'kod.html', 'trakig.html', 'ursakt.html',
+const NAMN = 'labbet-3';
+const FILER = ['./', 'index.html', 'stil.css', 'hund.html', 'planet.html', 'kod.html', 'trakig.html', 'ursakt.html', 'dum.html', 'ansikte.html', 'knappen.html',
   'manifest.json', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAMN).then(c => c.addAll(FILER))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== NAMN).map(n => caches.delete(n))))));

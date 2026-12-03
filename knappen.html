@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2a0505">
+<title>Tryck INTE på knappen</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  html, body { overflow: hidden; height: 100%; }
+  body { --ljus: #8a1a1a; --mörk: #1a0303; }
+  #scen { position: fixed; inset: 0; transition: transform 1s; }
+  #scen.upp { transform: rotate(180deg); }
+  #scen.skak { animation: skak .4s 3; }
+  @keyframes skak { 25% { transform: translate(-12px, 6px) rotate(-1deg); } 75% { transform: translate(12px, -6px) rotate(1deg); } }
+  .topp { position: absolute; top: 60px; left: 0; right: 0; padding: 0 16px; }
+  #ansikte { font-size: 64px; line-height: 1; transition: transform .2s; }
+  #prat { background: #fff; color: #2a0505; font-weight: 800; font-size: 19px; border-radius: 18px; padding: 12px 16px; max-width: 420px;
+    margin: 12px auto 0; line-height: 1.35; min-height: 50px; position: relative; }
+  #prat::before { content: ''; position: absolute; top: -10px; left: 50%; margin-left: -10px; border: 10px solid transparent; border-top: 0; border-bottom-color: #fff; }
+  #knapp { position: absolute; left: 50%; top: 58%; width: 190px; height: 190px; margin: -95px 0 0 -95px; border-radius: 50%; padding: 0;
+    background: radial-gradient(circle at 35% 30%, #ff6b6b, #c40000 60%, #7a0000); color: #fff; font-size: 26px; font-weight: 900; line-height: 1.1;
+    box-shadow: 0 12px 0 #4a0000, 0 20px 40px rgba(0,0,0,.5); transition: left .35s, top .35s, transform .3s, opacity .5s, background .5s; }
+  #knapp:active { box-shadow: 0 4px 0 #4a0000; translate: 0 8px; }
+  #knapp.skakar { animation: knappskak .15s infinite; }
+  @keyframes knappskak { 50% { rotate: 8deg; } }
+  #knapp.katt { background: radial-gradient(circle at 35% 30%, #ffd79a, #e08a2a 60%, #8a4a10); font-size: 90px; }
+  #knapp.het { background: radial-gradient(circle at 35% 30%, #fff38a, #ff8a00 50%, #c41a00); box-shadow: 0 12px 0 #6a1a00, 0 0 60px #ff8a00; }
+  #knapp:disabled { opacity: 1; }
+  #varning { position: fixed; inset: 0; background: #ff0000; opacity: 0; pointer-events: none; display: flex; align-items: center; justify-content: center;
+    font-size: 54px; font-weight: 900; color: #fff; text-align: center; }
+  #varning.på { animation: blinka .3s infinite alternate; }
+  @keyframes blinka { from { opacity: .1; } to { opacity: .75; } }
+  #nedräkning { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 180px; font-weight: 900;
+    color: #ffd23f; text-shadow: 0 0 40px #ff0000; pointer-events: none; }
+  #spricka, #konfetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #räknare { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 0; right: 0; opacity: .7; font-weight: 700; }
+  #vinst { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.75); padding: 20px; z-index: 5; }
+  #vinst .låda { text-align: center; }
+  #vinst .stor { font-size: 90px; }
+</style>
+</head>
+<body>
+<div id="scen">
+  <a class="tillbaka" href="index.html">← Labbet</a>
+  <div class="topp">
+    <div id="ansikte">🙂</div>
+    <div id="prat">Hej! Det här är en helt vanlig knapp. Den gör ingenting. Tryck INTE på den.</div>
+  </div>
+  <button id="knapp">TRYCK<br>INTE</button>
+  <div id="räknare"></div>
+</div>
+<canvas id="spricka"></canvas>
+<div id="varning">⚠️<br>VARNING</div>
+<div id="nedräkning"></div>
+<canvas id="konfetti"></canvas>
+<div id="vinst" class="dold"><div class="låda">
+  <div class="stor">🏆</div>
+  <h2 style="margin:6px 0">Världens mest olydiga människa!</h2>
+  <div id="vinsttext" class="liten"></div>
+  <div class="rad"><button id="fortsätt">😈 Fortsätt trycka</button><button class="grå" id="börjaom">🔄 Börja om</button></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = Object.assign({ vunnit: 0, mest: 0 }, JSON.parse(localStorage.getItem('labbet-knapp') || '{}'));
+const spara = () => localStorage.setItem('labbet-knapp', JSON.stringify(data));
+const knapp = $('knapp');
+let tryck = 0, låst = false;
+
+// ===== Ljud =====
+let ac = null;
+function ton(f, tid = 0.15, typ = 'square', vol = 0.06, glid = 0) {
+  try {
+    ac = ac || new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = typ; o.frequency.setValueAtTime(f, t); if (glid) o.frequency.exponentialRampToValueAtTime(glid, t + tid);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + tid);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + tid + 0.02);
+  } catch (e) {}
+}
+const mjau = () => { ton(700, 0.35, 'sawtooth', 0.05, 380); setTimeout(() => ton(500, 0.3, 'sawtooth', 0.04, 900), 300); };
+const sirén = () => { for (let i = 0; i < 6; i++) setTimeout(() => ton(i % 2 ? 620 : 880, 0.3, 'sawtooth', 0.05), i * 320); };
+const pang = () => { ton(120, 0.8, 'sawtooth', 0.12, 30); ton(60, 1, 'square', 0.1, 20); };
+
+function säg(text, ansikte) {
+  $('prat').textContent = text;
+  if (ansikte) { $('ansikte').textContent = ansikte; $('ansikte').style.transform = 'scale(1.3)'; setTimeout(() => $('ansikte').style.transform = '', 200); }
+}
+function flytta(liten) {
+  const m = liten ? 30 : 110;
+  knapp.style.left = (m + Math.random() * (innerWidth - 2 * m)) + 'px';
+  knapp.style.top = (innerHeight * 0.42 + Math.random() * (innerHeight * 0.45 - m)) + 'px';
+}
+function återställ() {
+  knapp.className = ''; knapp.style.cssText = ''; knapp.innerHTML = 'TRYCK<br>INTE'; $('scen').className = '';
+  const c = $('spricka'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+}
+
+// ===== Sprickor i skärmen =====
+function spricka(x, y) {
+  const c = $('spricka'); c.width = innerWidth * 2; c.height = innerHeight * 2;
+  const p = c.getContext('2d'); p.strokeStyle = 'rgba(255,255,255,.85)'; p.lineWidth = 3; p.shadowColor = '#000'; p.shadowBlur = 4;
+  x *= 2; y *= 2;
+  for (let i = 0; i < 14; i++) {
+    let a = Math.random() * Math.PI * 2, px = x, py = y;
+    p.beginPath(); p.moveTo(px, py);
+    for (let j = 0; j < 9; j++) { a += (Math.random() - 0.5) * 0.9; const l = 40 + Math.random() * 120; px += Math.cos(a) * l; py += Math.sin(a) * l; p.lineTo(px, py); }
+    p.stroke();
+  }
+  for (let r = 40; r < 200; r += 60) { p.beginPath(); p.arc(x, y, r + Math.random() * 20, 0, 7); p.globalAlpha = 0.35; p.stroke(); p.globalAlpha = 1; }
+}
+
+// ===== Konfetti =====
+function konfetti() {
+  const c = $('konfetti'), p = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const bitar = Array.from({ length: 160 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, vx: (Math.random() - 0.5) * 3,
+    vy: 2 + Math.random() * 4, f: `hsl(${Math.random() * 360},90%,60%)`, r: Math.random() * 6, s: 6 + Math.random() * 8 }));
+  let n = 0;
+  const id = setInterval(() => {
+    p.clearRect(0, 0, c.width, c.height);
+    for (const b of bitar) { b.x += b.vx; b.y += b.vy; b.r += 0.1; p.save(); p.translate(b.x, b.y); p.rotate(b.r); p.fillStyle = b.f; p.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); p.restore(); }
+    if (++n > 220) { clearInterval(id); p.clearRect(0, 0, c.width, c.height); }
+  }, 30);
+}
+
+// ===== Vad som händer vid varje tryck =====
+const STEG = [
+  () => { säg('Hallå! Det står ju TRYCK INTE!', '😠'); ton(200, 0.2); },
+  () => { säg('Nej nej nej! Sluta med det där!', '😡'); knapp.classList.add('skakar'); setTimeout(() => knapp.classList.remove('skakar'), 900); ton(150, 0.3); },
+  () => { säg('Okej. Nu flyttar jag knappen. Hitta den om du kan!', '😤'); flytta(); ton(900, 0.15, 'sine', 0.06, 1500); },
+  () => { säg('Hur hittade du den?! Då gör jag den PYTTELITEN.', '😱'); knapp.style.transform = 'scale(.4)'; flytta(true); ton(1400, 0.2, 'sine', 0.06, 2400); },
+  () => { säg('Ha! Nu vände jag hela skärmen upp och ner. Lycka till!', '🙃'); $('scen').classList.add('upp'); knapp.style.transform = ''; ton(300, 0.6, 'triangle', 0.08, 900); },
+  () => { $('scen').classList.remove('upp'); säg('Knappen är nu en katt. Man trycker INTE på katter.', '😼'); knapp.classList.add('katt'); knapp.textContent = '🐱'; mjau(); },
+  () => { mjau(); säg('Du tryckte på katten!! Nu blir det VARNING!', '🚨'); knapp.classList.remove('katt'); knapp.innerHTML = 'TRYCK<br>INTE'; flytta();
+    $('varning').classList.add('på'); sirén(); låst = true; setTimeout(() => { $('varning').classList.remove('på'); låst = false; }, 2000); },
+  () => { säg('Är du HELT säker på att du vill trycka igen? Tänk efter nu…', '🥺'); knapp.innerHTML = 'ÄR DU<br>SÄKER?'; ton(500, 0.2, 'sine'); },
+  () => självförstörelse(),
+  () => { säg('Knappen har gått och gömt sig. Den är jätterädd för dig nu.', '😰'); knapp.style.opacity = '.12'; knapp.style.transform = 'scale(.55)'; flytta(true); ton(250, 0.4, 'sine', 0.05, 120); },
+  () => { säg('Du hittade den IGEN?! Akta, nu är den glödhet av allt tryckande!', '🥵'); knapp.style.opacity = ''; knapp.style.transform = ''; knapp.classList.add('het'); knapp.innerHTML = '🔥<br>HET'; flytta(); ton(100, 0.5, 'sawtooth', 0.06, 300); },
+  () => vinst(),
+];
+const EFTERÅT = [
+  ['Seriöst? Fortfarande?', '😑'], ['Knappen har sagt upp sig.', '🥱'], ['Aj! Det där kittlas!', '🤣'], ['Jag ringer din mamma.', '📞'],
+  ['Du har tryckt så mycket att knappen blivit en pannkaka.', '🥞'], ['Bip bop. Knappen är trött.', '😴'], ['Okej, tryck då. Ser jag ut att bry mig?', '🙄'],
+  ['Varje gång du trycker dör en liten korv någonstans.', '🌭'], ['Knappen vill ha en kram i stället.', '🤗'],
+];
+function självförstörelse() {
+  säg('Okej. Nu räcker det. SJÄLVFÖRSTÖRELSE STARTAD!', '🤖'); låst = true; knapp.innerHTML = '💣';
+  let n = 5; $('nedräkning').textContent = n; ton(880, 0.2);
+  const id = setInterval(() => {
+    n--;
+    if (n > 0) { $('nedräkning').textContent = n; ton(880, 0.2); return; }
+    clearInterval(id); $('nedräkning').textContent = '💥'; pang();
+    const r = knapp.getBoundingClientRect(); spricka(r.left + r.width / 2, r.top + r.height / 2);
+    $('scen').classList.add('skak'); säg('…', '💀');
+    setTimeout(() => {
+      $('nedräkning').textContent = ''; $('scen').classList.remove('skak');
+      säg('…skojade bara 😜 Men skärmen är lite trasig nu. Tryck INTE igen!', '😜'); knapp.innerHTML = 'TRYCK<br>INTE'; låst = false;
+    }, 1800);
+  }, 800);
+}
+function vinst() {
+  säg('OKEJ, OKEJ! Du vinner! Jag ger upp!', '😭'); konfetti(); låst = true;
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => ton(f, 0.3, 'triangle', 0.08), i * 150));
+  data.vunnit++; spara();
+  $('vinsttext').textContent = `Du tryckte ${tryck} gånger fast du inte fick. ${data.vunnit > 1 ? `Det här är ${data.vunnit}:e gången du vinner!` : 'Knappen kommer aldrig att glömma dig.'}`;
+  setTimeout(() => { $('vinst').classList.remove('dold'); }, 900);
+}
+
+knapp.onclick = () => {
+  if (låst) return;
+  tryck++;
+  if (tryck > data.mest) { data.mest = tryck; spara(); }
+  if (tryck <= STEG.length) STEG[tryck - 1]();
+  else { const [t, a] = EFTERÅT[(Math.random() * EFTERÅT.length) | 0]; säg(t, a); ton(200 + Math.random() * 600, 0.12); if (Math.random() < 0.5) flytta(); }
+  $('räknare').textContent = `Tryck: ${tryck}`;
+};
+$('fortsätt').onclick = () => { $('vinst').classList.add('dold'); låst = false; återställ(); säg('Du är fortfarande här? Okej… men tryck INTE.', '😒'); };
+$('börjaom').onclick = () => { $('vinst').classList.add('dold'); låst = false; tryck = 0; återställ(); $('räknare').textContent = ''; säg('Hej! Det här är en helt vanlig knapp. Den gör ingenting. Tryck INTE på den.', '🙂'); };
+addEventListener('resize', () => { if (knapp.style.left) flytta(knapp.style.transform.includes('.4')); });
+window.knappTest = { tryck: () => knapp.onclick(), läge: () => ({ tryck, låst, prat: $('prat').textContent }), data: () => data, STEG };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

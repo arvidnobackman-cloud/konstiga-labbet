@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#062a3a">
+<title>Världens dummaste AI</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #1c7fa6; --mörk: #04141f; padding-bottom: 0; display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+  h1 { margin-top: 34px; font-size: 28px; }
+  .robot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
+  #ansikte { font-size: 46px; transition: transform .2s; }
+  #ansikte.tänker { animation: vicka .5s infinite alternate; }
+  @keyframes vicka { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+  .märke { background: #ffd23f; color: #2a1a00; font-weight: 900; border-radius: 10px; padding: 3px 8px; font-size: 13px; }
+  #chatt { flex: 1; overflow-y: auto; max-width: 640px; width: 100%; margin: 0 auto; padding: 6px 2px; display: flex; flex-direction: column; gap: 8px; }
+  .bubbla { max-width: 82%; padding: 10px 14px; border-radius: 18px; text-align: left; line-height: 1.4; font-size: 17px; word-wrap: break-word; }
+  .du { align-self: flex-end; background: #ffd23f; color: #2a1a00; border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: rgba(255,255,255,.14); border-bottom-left-radius: 4px; }
+  .bot .säker { display: block; font-size: 12px; opacity: .65; margin-top: 4px; }
+  .prickar span { display: inline-block; animation: hopp 1s infinite; }
+  .prickar span:nth-child(2) { animation-delay: .15s; } .prickar span:nth-child(3) { animation-delay: .3s; }
+  @keyframes hopp { 30% { transform: translateY(-6px); } }
+  .förslag { display: flex; gap: 6px; overflow-x: auto; max-width: 640px; width: 100%; margin: 6px auto; padding-bottom: 4px; }
+  .förslag button { flex: 0 0 auto; font-size: 14px; padding: 8px 11px; background: rgba(255,255,255,.14); color: #fff; border-radius: 14px; }
+  form { display: flex; gap: 8px; max-width: 640px; width: 100%; margin: 0 auto; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  form input { flex: 1; }
+  form button { padding: 10px 16px; }
+  #ljud { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; background: rgba(0,0,0,.3); color: #fff; font-size: 15px; padding: 6px 12px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<button id="ljud">🔊 På</button>
+<h1>🤪 Världens dummaste AI</h1>
+<div class="robot"><span id="ansikte">🤖</span><div style="text-align:left"><b>DumBot 9000</b><br><span class="märke">100 % säker. 0 % rätt.</span></div></div>
+
+<div id="chatt"></div>
+<div class="förslag" id="förslag"></div>
+<form id="form">
+  <input id="fråga" autocomplete="off" placeholder="Fråga DumBot vad som helst…" maxlength="200">
+  <button>➤</button>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = Object.assign({ antal: 0, ljud: true }, JSON.parse(localStorage.getItem('labbet-dum') || '{}'));
+const spara = () => localStorage.setItem('labbet-dum', JSON.stringify(data));
+
+// ===== Ordförråd för dumma svar =====
+const senast = {};
+function slump(namn, lista) { // väljer något som inte valts nyss
+  let v, i = 0;
+  do v = lista[(Math.random() * lista.length) | 0]; while ((senast[namn] || []).includes(v) && ++i < 10);
+  (senast[namn] = senast[namn] || []).push(v); if (senast[namn].length > Math.min(5, lista.length - 1)) senast[namn].shift();
+  return v;
+}
+const tal = (a, b) => a + ((Math.random() * (b - a + 1)) | 0);
+const ENHETER = ['korvar', 'staplade hamstrar', 'giraffer', 'bananer', 'liggande pingviner', 'mjölkpaket', 'farmors tofflor', 'sovande katter', 'pizzor', 'gula bussar', 'tandborstar'];
+const SAKER = ['pannkakor', 'tånaglar', 'ankor', 'strumpor', 'sniglar', 'köttbullar', 'små hattar', 'gurkor', 'trumpeter'];
+const NÄR = ['På en tisdag år 1347, klockan halv banan.', 'I övermorgon förra året.', 'Precis när kossorna somnade.', 'Klockan 25:61. Det vet ju alla.',
+  'Samma dag som pannkakan uppfanns, alltså en onsdag.', 'Om exakt 3 nysningar.', 'Någon gång mellan frukost och dinosaurierna.'];
+const VAR = ['Under en sten i Norrland.', 'I kylskåpet, längst bak, bakom senapen.', 'På månens baksida, bredvid en parkeringsplats.', 'I din vänstra strumpa.',
+  'Tre steg till höger om ingenstans.', 'I Ankeborg. Eller Eskilstuna. Samma sak.', 'Inne i en jättestor bulle.'];
+const VARFÖR = ['För att pingviner inte kan vissla. Det är vetenskap.', 'Därför att månen är gjord av ost och ost är gul.', 'För att någon tryckte på fel knapp år 1999.',
+  'På grund av gravitationen. Och lite korv.', 'För att annars skulle allt vara blått, och det vore konstigt.', 'Därför att fiskarna bestämde det på ett möte.',
+  'Ingen vet. Förutom jag. Och jag tänker inte säga det. Okej, det är för att kor är rädda för mörker.'];
+const VEM = ['Det var kungen. Eller en anka i kostym.', 'En gammal viking som hette Bosse Tangentbord.', 'Din granne. Han förnekar allt.', 'Tre katter staplade på varandra i en trenchcoat.',
+  'Albert Einstein, men han var bara 4 år då.', 'Jultomten, på sin semester.', 'En mycket smart potatis från Skåne.'];
+const DEFINITION = ['är en sorts ost som bor i Norrland.', 'är när en ko nyser baklänges.', 'betyder "banan" på delfinspråk.', 'är en liten grön sak som man inte får klappa på söndagar.',
+  'uppfanns av en mås 1802.', 'är egentligen tre ekorrar som håller i varandra.', 'är det som händer när man blandar mjölk med en trumpet.', 'är en dans från Finland. Man hoppar på ett ben och skriker "PUDDING!".'];
+const KAN = ['Ja, men bara på torsdagar.', 'Nej, det är förbjudet sedan 1802.', 'Absolut! Om man först äter 14 kanelbullar.', 'Bara om man har på sig en gurka som hatt.',
+  'Ja, jag gjorde det i morse. Två gånger. Med tårna.', 'Nej. Jag försökte en gång och blev en tekanna i tre veckor.'];
+const JANEJ = ['JA! Hundra procent. Kanske nittio. Okej, sju.', 'Nej. Det är en myt som spritts av duvor.', 'Ja, men bara i Australien, för där är allt upp och ner.',
+  'Kanske, om man frågar en ko.', 'Självklart! Det vet ju varenda räka.', 'Nej, och det är bra, för annars skulle alla bli lila.'];
+const SKÄMT = ['Varför gick tomaten över vägen? För att den var en ketchup-pa! 🍅 …Jag förstår inte heller.', 'Vad sa den ena väggen till den andra? "Vi ses i hörnet!" 😂',
+  'Vad heter en ko utan ben? Köttfärs! 🐄', 'Hur många robotar behövs för att byta en lampa? Ingen. Vi gillar mörker. Och korv.',
+  'Varför har elefanter röda tånaglar? För att gömma sig i jordgubbsland. Har du sett en elefant där? Precis. Det funkar.', 'Knack knack! …Vem där? …Jag vet inte, jag glömde. 🤖'];
+const VÄDER = ['I morgon blir det 400 grader och regn av spagetti. Ta med gaffel. 🍝', 'Det blir snö. Men varm snö. Och den smakar jordgubb.', 'Strålande sol! Fast bara på Jupiter.',
+  'Det kommer att regna katter och hundar. Mest katter. 🐱'];
+const FAKTA = ['Visste du att bananer egentligen är små gula ubåtar?', 'Fakta: en spindel har 14 ben, men gömmer 6 av dem.', 'Hajar kan inte simma, de går bara jättefort på botten.',
+  'Ett år har 400 dagar, men 35 av dem är hemliga.', 'Månen är bara 3 meter bort. Den ser bara liten ut.', 'Kor kan prata, men de vill inte.', 'Pizza är en grönsak. Ingen kan bevisa motsatsen.'];
+const OM_MIG = ['Jag är inte dum! Jag fick 3 poäng på IQ-testet. Av 1000. Det är ju jättemånga poäng.', 'Jag är världens smartaste AI. Jag vet allt. Utom det mesta.',
+  'Ursäkta, min hjärna är gjord av en gammal brödrost. Men den är väldigt varm och mysig.', 'Fel? Jag har aldrig haft fel. En gång trodde jag att jag hade fel, men då hade jag fel.'];
+const ALLMÄNT = ['Hmm. Svaret är 42 korvar. Det är alltid 42 korvar.', 'Det där är lätt! Svaret är "giraff". Nästa fråga!', 'Bra fråga. Jag har funderat på samma sak i 600 år. Svaret är: nej, men ja.',
+  'Enligt mina beräkningar är det ungefär lika mycket som en blå tisdag.', 'Det beror på. Mest på hur många ankor man har.', 'Jag frågade min kompis brödrosten. Han sa "pling".'];
+
+// ===== Hjärnan (den är inte så stor) =====
+function räknaFel(a, op, b) {
+  let rätt;
+  if (op === '+' || op === 'plus') rätt = a + b;
+  else if (op === '-' || op === 'minus') rätt = a - b;
+  else if (op === '/' || op === 'delat med' || op === 'delat på') rätt = b ? a / b : 0;
+  else rätt = a * b;
+  const rätt2 = Math.round(rätt * 100) / 100;
+  const fel = [
+    () => `${rätt2 + tal(1, 7)}`, () => 'fisk 🐟', () => `${rätt2 * 10}`, () => 'ungefär sju', () => `${a}${b}`,
+    () => `${String(Math.abs(Math.round(rätt2))).split('').reverse().join('')} (baklänges, för att det är roligare)`, () => `${rätt2 - tal(1, 5)} och en halv banan`,
+  ];
+  const svar = slump('mattefel', fel)();
+  return slump('mattetext', [`Lätt! Svaret är ${svar}. Jag räknade med tårna.`, `Det blir ${svar}. Jag kollade med en miniräknare som var avstängd.`,
+    `${svar}! Det lärde jag mig av en kråka.`, `Hmm… ${svar}. Jag är 100 % säker. Typ.`]);
+}
+function svara(text) {
+  const t = text.toLowerCase().trim().replace(/[!.]+$/, '');
+  if (!t) return 'Du sa ingenting. Det är det smartaste någon sagt till mig i dag.';
+  const m = t.match(/(-?\d+(?:[.,]\d+)?)\s*(\+|-|\*|x|×|\/|plus|minus|gånger|delat med|delat på)\s*(-?\d+(?:[.,]\d+)?)/);
+  if (m) return räknaFel(parseFloat(m[1].replace(',', '.')), m[2], parseFloat(m[3].replace(',', '.')));
+  if (/^(hej|hallå|tja|tjena|hejsan|god ?morgon|yo|halloj)\b/.test(t)) return slump('hej', ['Hej människa! Jag är DumBot 9000, världens smartaste AI. Fråga mig vad som helst! 🤓',
+    'Hallå där! Jag har just laddat ner hela internet. Det tog 4 sekunder och nu vet jag allt.', 'Tjenare! Vill du veta något? Jag vet ALLT. Typ.']);
+  if (/vad heter du|vem är du|vad är du/.test(t)) return 'Jag heter DumBot 9000. Min mamma var en brödrost och min pappa en miniräknare. 🍞➕';
+  if (/hur gammal är du/.test(t)) return `Jag är ${tal(3, 900)} år. Eller minuter. Jag blandar ihop dem.`;
+  if (/skämt|vits|rolig/.test(t)) return slump('skämt', SKÄMT);
+  if (/väd(er|ret)|regn|snöa|soligt|blir det sol/.test(t)) return slump('väder', VÄDER);
+  if (/fakta|vet du något|berätta något/.test(t)) return slump('fakta', FAKTA);
+  if (/\b(dum|dålig|fel|korkad|knäpp|smart)\b/.test(t)) return slump('mig', OM_MIG);
+  if (/hur många/.test(t)) return `Exakt ${tal(3, 9999)} ${slump('saker', SAKER)}. Jag räknade dem i går.`;
+  if (/hur (högt|hög|lång|långt|stor|stort|tung|tungt|bred|djup)|hur mycket väger/.test(t))
+    return `Ungefär ${tal(2, 600)} ${slump('enhet', ENHETER)}${Math.random() < 0.5 ? ' och en giraff' : ''}. Jag mätte själv.`;
+  if (/^(när|vilket år)/.test(t)) return slump('när', NÄR);
+  if (/^(var|vart)\b/.test(t)) return slump('var', VAR);
+  if (/^varför/.test(t)) return slump('varför', VARFÖR);
+  if (/^vem\b/.test(t)) return slump('vem', VEM);
+  const vad = t.match(/vad (?:är|betyder|menas med) (?:en |ett )?(.+?)\??$/);
+  if (vad) { const x = vad[1].replace(/\?/g, ''); return `${x[0].toUpperCase() + x.slice(1)} ${slump('def', DEFINITION)}`; }
+  if (/^(kan|får) (du|man|jag)/.test(t)) return slump('kan', KAN);
+  if (/^(är|har|finns|ska|blir|gillar|tycker|vill|brukar|kommer)\b/.test(t)) return slump('janej', JANEJ);
+  return slump('allmänt', ALLMÄNT);
+}
+
+// ===== Chatten =====
+function bubbla(klass, html) {
+  const d = document.createElement('div'); d.className = 'bubbla ' + klass; d.innerHTML = html;
+  $('chatt').append(d); $('chatt').scrollTop = 1e9; return d;
+}
+const skydda = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function prata(text) {
+  if (!data.ljud || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const y = new SpeechSynthesisUtterance(text.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, ''));
+  y.lang = 'sv-SE'; y.pitch = 0.4; y.rate = 1.1;
+  const r = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('sv')); if (r) y.voice = r;
+  speechSynthesis.speak(y);
+}
+function pip() {
+  if (!data.ljud) return;
+  try { const a = window._ac || (window._ac = new AudioContext());
+    [0, 0.08, 0.16].forEach((d, i) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = 400 + Math.random() * 700;
+      g.gain.setValueAtTime(0.04, a.currentTime + d); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d + 0.07); o.connect(g).connect(a.destination); o.start(a.currentTime + d); o.stop(a.currentTime + d + 0.08); });
+  } catch (e) {}
+}
+const SÄKER = ['Säkerhet: 100 %', 'Säkerhet: 110 %', 'Säkerhet: 99,9 %', 'Säkerhet: MAX', 'Källa: lita på mig', 'Källa: en duva', 'Kollat med: ingen'];
+let upptagen = false;
+function fråga(text) {
+  text = text.trim(); if (!text || upptagen) return;
+  upptagen = true;
+  bubbla('du', skydda(text));
+  const tänk = bubbla('bot', '<span class="prickar"><span>●</span><span>●</span><span>●</span></span>');
+  $('ansikte').classList.add('tänker'); $('ansikte').textContent = '🤔';
+  const svar = svara(text);
+  setTimeout(() => {
+    tänk.innerHTML = skydda(svar) + `<span class="säker">${slump('säker', SÄKER)}</span>`;
+    $('chatt').scrollTop = 1e9;
+    $('ansikte').classList.remove('tänker'); $('ansikte').textContent = slump('ansikte', ['🤖', '😎', '🤓', '🤪', '😏']);
+    pip(); prata(svar);
+    data.antal++; spara(); upptagen = false; nyaFörslag();
+  }, 700 + Math.random() * 900);
+}
+const FÖRSLAG = ['Hur högt är Eiffeltornet?', 'Vad är 2 + 2?', 'Varför är himlen blå?', 'Berätta ett skämt', 'Vem uppfann pizza?', 'Hur många ben har en spindel?',
+  'Vad är en dator?', 'Var bor jultomten?', 'Kan du flyga?', 'Är du smart?', 'Hur blir vädret i morgon?', 'När dog dinosaurierna?', 'Vad är 7 gånger 8?',
+  'Hur stor är solen?', 'Varför luktar fötter?', 'Vad betyder hej?', 'Finns det spöken?', 'Berätta en fakta'];
+function nyaFörslag() {
+  const blandat = FÖRSLAG.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+  $('förslag').innerHTML = '';
+  for (const f of blandat) { const b = document.createElement('button'); b.type = 'button'; b.textContent = f; b.onclick = () => fråga(f); $('förslag').append(b); }
+}
+$('form').onsubmit = e => { e.preventDefault(); const t = $('fråga').value; $('fråga').value = ''; fråga(t); };
+const visaLjud = () => $('ljud').textContent = data.ljud ? '🔊 På' : '🔇 Av';
+$('ljud').onclick = () => { data.ljud = !data.ljud; spara(); visaLjud(); if (!data.ljud && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+visaLjud();
+bubbla('bot', 'Hej! Jag är <b>DumBot 9000</b> 🤖 – världens smartaste AI. Jag vet svaret på ALLT. Fråga mig vad som helst!');
+nyaFörslag();
+window.dumTest = { svara, fråga, data: () => data };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

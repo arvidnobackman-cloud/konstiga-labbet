@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a1f12">
+<title>Ansiktsdomaren</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
+<link rel="stylesheet" href="stil.css">
+<style>
+  body { --ljus: #1f8a4c; --mörk: #04120a; }
+  .skärm { position: relative; width: min(92vw, 420px); aspect-ratio: 3 / 4; margin: 0 auto 12px; border-radius: 22px; overflow: hidden;
+    background: #000; box-shadow: 0 0 0 4px #39ff88, 0 0 30px rgba(57,255,136,.35); }
+  video, #stilla { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  video { transform: scaleX(-1); }
+  #lager { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; }
+  #start .stor { font-size: 90px; }
+  #status { font-family: ui-monospace, Menlo, monospace; color: #39ff88; min-height: 24px; font-size: 16px; margin-bottom: 8px; }
+  #resultat { text-align: left; }
+  .stapel { margin: 9px 0; }
+  .stapel .namn { font-weight: 800; font-size: 18px; display: flex; justify-content: space-between; }
+  .stapel .rör { height: 16px; background: rgba(255,255,255,.14); border-radius: 9px; overflow: hidden; margin-top: 4px; }
+  .stapel .fyll { height: 100%; width: 0; background: linear-gradient(90deg, #39ff88, #ffd23f); border-radius: 9px; transition: width 1.2s cubic-bezier(.2,.9,.3,1.2); }
+  .extra { margin-top: 12px; line-height: 1.6; font-size: 16px; }
+  .extra b { color: #ffd23f; }
+</style>
+</head>
+<body>
+<a class="tillbaka" href="index.html">← Labbet</a>
+<h1>🧐 Ansiktsdomaren</h1>
+<div class="under">Den supersmarta AI:n analyserar ditt ansikte och säger vad du <i>egentligen</i> är.</div>
+
+<div class="skärm">
+  <video id="video" playsinline muted></video>
+  <canvas id="stilla" class="dold"></canvas>
+  <canvas id="lager"></canvas>
+  <div id="start">
+    <div class="stor">🧐</div>
+    <button id="kamera">📷 Starta kameran</button>
+    <button class="grå" id="utan">🎲 Kör utan kamera</button>
+    <div class="liten">Bilden stannar i mobilen – den skickas ingenstans.</div>
+  </div>
+</div>
+<div id="status"></div>
+<div class="rad">
+  <button id="skanna" class="dold">🔍 Analysera mig!</button>
+  <button id="igen" class="dold">🔄 Igen</button>
+  <button id="dela" class="grå dold">📸 Spara bild</button>
+</div>
+<div class="låda dold" id="resultatlåda"><div id="resultat"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const data = Object.assign({ antal: 0 }, JSON.parse(localStorage.getItem('labbet-ansikte') || '{}'));
+const spara = () => localStorage.setItem('labbet-ansikte', JSON.stringify(data));
+
+const SAKER = [['pirat', '🏴‍☠️'], ['banan', '🍌'], ['ninja', '🥷'], ['potatis', '🥔'], ['superhjälte', '🦸'], ['pingvin', '🐧'], ['rymdvarelse', '👽'],
+  ['kung/drottning', '👑'], ['troll', '🧌'], ['robot', '🤖'], ['kanelbulle', '🥐'], ['katt', '🐱'], ['viking', '⛵'], ['dinosaurie', '🦖'], ['korv', '🌭'],
+  ['trollkarl', '🧙'], ['enhörning', '🦄'], ['ost', '🧀'], ['ekorre', '🐿️'], ['rockstjärna', '🎸'], ['mås', '🕊️'], ['spöke', '👻'], ['gurka', '🥒'], ['detektiv', '🕵️']];
+const KRAFT = ['kan prata med duvor', 'blir osynlig när ingen tittar', 'kan äta 40 pannkakor utan att bli mätt', 'nyser glitter', 'vet alltid var fjärrkontrollen är',
+  'kan springa fortare än en snigel (ibland)', 'kan sova i 19 timmar i sträck', 'luktar svagt av kanel', 'kan göra rösten som en sjöko', 'hittar alltid den sista godisbiten'];
+const JOBB = ['professionell banantestare', 'kapten på en rymdbåt', 'domare i kuddkrig', 'chef för alla ankor i Sverige', 'pizzaforskare', 'drakskötare',
+  'världsmästare i att leta efter strumpor', 'hemlig agent för kungen', 'YouTube-stjärna med 3 tittare (alla är din mormor)', 'uppfinnare av flygande korv'];
+const HEMLIGT = ['sjunga i duschen', 'prata med dina gosedjur', 'äta smör direkt ur paketet', 'dansa när ingen ser', 'låtsas vara en ninja', 'lukta på böcker', 'räkna trappsteg'];
+const STEG = ['Hittar ansikte…', 'Mäter näsan… 📏', 'Räknar fräknar…', 'Kollar öronens coolhet…', 'Jämför med 4 miljarder potatisar…',
+  'Frågar en expert (en mås)…', 'Laddar ner mer hjärna…', 'Räknar ut resultat…'];
+
+// Slumptal som bestäms av bilden – samma bild ger samma svar
+function slumpare(frö) { let s = frö >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function bildFrö(canvas) {
+  const liten = document.createElement('canvas'); liten.width = liten.height = 8;
+  liten.getContext('2d').drawImage(canvas, 0, 0, 8, 8);
+  const px = liten.getContext('2d').getImageData(0, 0, 8, 8).data;
+  let h = 2166136261;
+  for (let i = 0; i < px.length; i += 4) { h ^= (px[i] >> 5) * 64 + (px[i + 1] >> 5) * 8 + (px[i + 2] >> 5); h = Math.imul(h, 16777619); }
+  return h;
+}
+function domslut(frö) {
+  const r = slumpare(frö), välj = a => a[(r() * a.length) | 0];
+  const antal = r() < 0.5 ? 2 : 3, val = [];
+  while (val.length < antal) { const s = välj(SAKER); if (!val.includes(s)) val.push(s); }
+  let vikter = val.map(() => 0.2 + r()), sum = vikter.reduce((a, b) => a + b);
+  let pr = vikter.map(v => Math.max(1, Math.round(v / sum * 100)));
+  pr[0] += 100 - pr.reduce((a, b) => a + b);
+  const delar = val.map((s, i) => ({ namn: s[0], emoji: s[1], pr: pr[i] })).sort((a, b) => b.pr - a.pr);
+  return { delar, kraft: välj(KRAFT), jobb: välj(JOBB), hemligt: välj(HEMLIGT), cool: Math.floor(r() * 9000) + 1001 };
+}
+
+// ===== Kamera =====
+let ström = null, utanKamera = false;
+async function startaKamera() {
+  try {
+    ström = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false });
+    $('video').srcObject = ström; await $('video').play();
+    utanKamera = false; $('start').classList.add('dold'); $('skanna').classList.remove('dold'); ritaSikte(0);
+  } catch (e) {
+    $('status').textContent = '😕 Kameran gick inte att starta. Testa "Kör utan kamera"!';
+  }
+}
+function stoppaKamera() { if (ström) { ström.getTracks().forEach(t => t.stop()); ström = null; } }
+function körUtan() {
+  utanKamera = true; $('start').classList.add('dold');
+  const c = $('stilla'); c.width = 600; c.height = 800; const p = c.getContext('2d');
+  const g = p.createLinearGradient(0, 0, 0, 800); g.addColorStop(0, '#2b5a8a'); g.addColorStop(1, '#0d1f33'); p.fillStyle = g; p.fillRect(0, 0, 600, 800);
+  p.font = '360px serif'; p.textAlign = 'center'; p.textBaseline = 'middle';
+  p.fillText(['😀', '😎', '🤪', '😜', '🥸', '😺', '🐵', '🤠'][(Math.random() * 8) | 0], 300, 410);
+  c.classList.remove('dold'); $('skanna').classList.remove('dold'); ritaSikte(0);
+}
+
+// Gröna "AI-linjer" ovanpå bilden
+function ritaSikte(fas, linjeY) {
+  const c = $('lager'), w = c.width = c.clientWidth * 2, h = c.height = c.clientHeight * 2, p = c.getContext('2d');
+  p.clearRect(0, 0, w, h); p.strokeStyle = '#39ff88'; p.lineWidth = 5; p.shadowColor = '#39ff88'; p.shadowBlur = 12;
+  const bx = w * 0.18, by = h * 0.17, bw = w * 0.64, bh = h * 0.56, k = 50;
+  for (const [x, y, dx, dy] of [[bx, by, 1, 1], [bx + bw, by, -1, 1], [bx, by + bh, 1, -1], [bx + bw, by + bh, -1, -1]]) {
+    p.beginPath(); p.moveTo(x + dx * k, y); p.lineTo(x, y); p.lineTo(x, y + dy * k); p.stroke();
+  }
+  if (fas > 0) {
+    p.fillStyle = '#39ff88'; p.lineWidth = 2;
+    const punkter = [[.38, .38], [.62, .38], [.5, .5], [.42, .62], [.58, .62], [.5, .66], [.3, .3], [.7, .3], [.5, .25]];
+    punkter.slice(0, Math.ceil(fas * punkter.length)).forEach(([x, y], i, a) => {
+      p.beginPath(); p.arc(bx + bw * x, by + bh * y, 7, 0, 7); p.fill();
+      if (i) { p.beginPath(); p.moveTo(bx + bw * a[i - 1][0], by + bh * a[i - 1][1]); p.lineTo(bx + bw * x, by + bh * y); p.stroke(); }
+    });
+  }
+  if (linjeY != null) {
+    p.fillStyle = 'rgba(57,255,136,.25)'; p.fillRect(0, h * linjeY - 30, w, 60);
+    p.fillStyle = '#39ff88'; p.fillRect(0, h * linjeY - 3, w, 6);
+  }
+}
+
+function pip(f, tid = 0.08) {
+  try { const a = window._ac || (window._ac = new AudioContext()); const o = a.createOscillator(), g = a.createGain();
+    o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.05, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + tid);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + tid + 0.02); } catch (e) {}
+}
+
+// ===== Analysen =====
+let senaste = null;
+function frys() {
+  const c = $('stilla');
+  if (!utanKamera) {
+    const v = $('video'); c.width = v.videoWidth || 600; c.height = v.videoHeight || 800;
+    const p = c.getContext('2d'); p.save(); p.translate(c.width, 0); p.scale(-1, 1); p.drawImage(v, 0, 0, c.width, c.height); p.restore();
+    c.classList.remove('dold'); stoppaKamera();
+  }
+  return c;
+}
+function analysera() {
+  $('skanna').classList.add('dold'); $('resultatlåda').classList.add('dold');
+  const bild = frys(), r = domslut(bildFrö(bild) ^ (utanKamera ? (Math.random() * 1e9) | 0 : 0));
+  senaste = r;
+  const start = performance.now(), längd = 4200; let stegNr = -1;
+  const id = setInterval(() => {
+    const t = (performance.now() - start) / längd;
+    const n = Math.min(STEG.length - 1, Math.floor(t * STEG.length));
+    if (n !== stegNr) { stegNr = n; $('status').textContent = '> ' + STEG[n]; pip(500 + n * 90); }
+    ritaSikte(Math.min(1, t * 1.4), 0.5 + 0.45 * Math.sin(t * Math.PI * 5));
+    if (t >= 1) { clearInterval(id); ritaSikte(1); visaResultat(r); }
+  }, 40);
+}
+function visaResultat(r) {
+  $('status').textContent = '> ANALYS KLAR ✅';
+  pip(880, 0.15); setTimeout(() => pip(1320, 0.25), 140);
+  $('resultat').innerHTML = `<div style="font-weight:800;font-size:15px;opacity:.75">Du är:</div>` +
+    r.delar.map(d => `<div class="stapel"><div class="namn"><span>${d.emoji} ${d.namn}</span><span>${d.pr} %</span></div><div class="rör"><div class="fyll" data-w="${d.pr}"></div></div></div>`).join('') +
+    `<div class="extra">⚡ Superkraft: <b>${r.kraft}</b><br>💼 Framtida jobb: <b>${r.jobb}</b><br>🤫 Gillar i hemlighet att <b>${r.hemligt}</b><br>😎 Coolhet: <b>${r.cool} av 10</b></div>`;
+  $('resultatlåda').classList.remove('dold');
+  requestAnimationFrame(() => setTimeout(() => document.querySelectorAll('.fyll').forEach(f => f.style.width = f.dataset.w + '%'), 30));
+  $('igen').classList.remove('dold'); $('dela').classList.remove('dold');
+  data.antal++; spara();
+  if ('speechSynthesis' in window) {
+    const y = new SpeechSynthesisUtterance(`Analys klar. Du är ${r.delar[0].pr} procent ${r.delar[0].namn.replace('/', ' eller ')}.`);
+    y.lang = 'sv-SE'; y.pitch = 0.5; speechSynthesis.cancel(); speechSynthesis.speak(y);
+  }
+}
+function igen() {
+  $('igen').classList.add('dold'); $('dela').classList.add('dold'); $('resultatlåda').classList.add('dold'); $('status').textContent = '';
+  $('stilla').classList.add('dold');
+  if (utanKamera) körUtan(); else startaKamera();
+}
+
+// Gör en bild med resultatet som man kan spara eller skicka
+function resultatBild() {
+  const r = senaste, bild = $('stilla'), W = 720, H = 1180, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const p = c.getContext('2d');
+  p.fillStyle = '#04120a'; p.fillRect(0, 0, W, H);
+  const bh = 720, s = Math.max(W / bild.width, bh / bild.height);
+  p.save(); p.beginPath(); p.rect(0, 0, W, bh); p.clip();
+  p.drawImage(bild, (W - bild.width * s) / 2, (bh - bild.height * s) / 2, bild.width * s, bild.height * s); p.restore();
+  p.strokeStyle = '#39ff88'; p.lineWidth = 8; p.strokeRect(4, 4, W - 8, bh - 8);
+  p.fillStyle = '#39ff88'; p.font = 'bold 34px monospace'; p.fillText('🧐 ANSIKTSDOMAREN', 30, 60);
+  p.fillStyle = '#fff'; p.font = 'bold 44px system-ui, sans-serif';
+  r.delar.forEach((d, i) => p.fillText(`${d.emoji} ${d.pr} % ${d.namn}`, 30, bh + 70 + i * 60));
+  p.font = '30px system-ui, sans-serif'; p.fillStyle = '#ffd23f';
+  const y0 = bh + 80 + r.delar.length * 60;
+  p.fillText(`⚡ ${r.kraft}`, 30, y0); p.fillText(`💼 ${r.jobb}`, 30, y0 + 46); p.fillText(`😎 Coolhet: ${r.cool} av 10`, 30, y0 + 92);
+  return c;
+}
+async function dela() {
+  if (!senaste) return;
+  const c = resultatBild();
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  const fil = new File([blob], 'ansiktsdomaren.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [fil] })) { try { await navigator.share({ files: [fil], text: 'Ansiktsdomaren har talat! 🧐' }); return; } catch (e) { return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ansiktsdomaren.png'; a.click();
+}
+
+$('kamera').onclick = startaKamera;
+$('utan').onclick = körUtan;
+$('skanna').onclick = analysera;
+$('igen').onclick = igen;
+$('dela').onclick = dela;
+addEventListener('pagehide', stoppaKamera);
+document.addEventListener('visibilitychange', () => { if (document.hidden && ström) { stoppaKamera(); $('start').classList.remove('dold'); $('skanna').classList.add('dold'); } });
+window.ansiktsTest = { domslut, körUtan, analysera, resultatBild, data: () => data };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

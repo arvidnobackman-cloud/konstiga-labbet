@@ -27,6 +27,10 @@
   .kod { background: linear-gradient(150deg, #3b3b46, #101015); }
   .tråkig { background: linear-gradient(150deg, #9aa3a8, #4c5559); }
   .ursäkt { background: linear-gradient(150deg, #d8459a, #5a1248); }
+  .dum { background: linear-gradient(150deg, #2aa3d1, #0b3a52); }
+  .ansikte { background: linear-gradient(150deg, #2fbf6a, #0d4a26); }
+  .knappen { background: linear-gradient(150deg, #e33b3b, #5a0a0a); }
+  .ny { position: absolute; top: -8px; right: 12px; background: #ffd23f; color: #2a1a00; font-weight: 900; font-size: 12px; border-radius: 8px; padding: 3px 8px; }
 </style>
 </head>
 <body>
@@ -38,16 +42,23 @@
     <a class="kort kod" href="kod.html"><div class="ikon">🕵️</div><h2>Hemliga kodmaskinen</h2><p>Gör om meddelanden till hemlig emoji-kod som bara din kompis kan läsa.</p><div class="info" id="i-kod"></div></a>
     <a class="kort tråkig" href="trakig.html"><div class="ikon">😴</div><h2>Tråkighetsmätaren</h2><p>Håll inne en knapp så länge du orkar. Den gör ALLT för att få dig att släppa.</p><div class="info" id="i-tråkig"></div></a>
     <a class="kort ursäkt" href="ursakt.html"><div class="ikon">🙈</div><h2>Ursäktsgeneratorn</h2><p>Glömt läxan? Maskinen hittar på en helt galen ursäkt åt dig.</p><div class="info" id="i-ursäkt"></div></a>
+    <a class="kort dum" href="dum.html"><span class="ny">NY!</span><div class="ikon">🤪</div><h2>Världens dummaste AI</h2><p>Fråga DumBot 9000 vad som helst. Den är 100 % säker – och 100 % fel.</p><div class="info" id="i-dum"></div></a>
+    <a class="kort ansikte" href="ansikte.html"><span class="ny">NY!</span><div class="ikon">🧐</div><h2>Ansiktsdomaren</h2><p>Kameran analyserar ditt ansikte. Är du 87 % pirat och 13 % banan?</p><div class="info" id="i-ansikte"></div></a>
+    <a class="kort knappen" href="knappen.html"><span class="ny">NY!</span><div class="ikon">🔴</div><h2>Tryck INTE på knappen</h2><p>Det är en helt vanlig knapp. Den gör ingenting. Tryck inte på den.</p><div class="info" id="i-knappen"></div></a>
   </div>
   <div class="liten" style="margin-top:22px">Allt sparas bara på den här mobilen.</div>
 <script>
 function läs(n) { try { return JSON.parse(localStorage.getItem(n) || 'null'); } catch (e) { return null; } }
-const h = läs('labbet-hund'), p = läs('labbet-planet'), k = läs('labbet-kod'), t = läs('labbet-trakig'), u = läs('labbet-ursakt');
+const h = läs('labbet-hund'), p = läs('labbet-planet'), k = läs('labbet-kod'), t = läs('labbet-trakig'), u = läs('labbet-ursakt'), d = läs('labbet-dum'), a = läs('labbet-ansikte'), b = läs('labbet-knapp');
 if (h && h.antal) document.getElementById('i-hund').textContent = '🐾 ' + h.antal + ' skall översatta';
 if (p && p.född) { const d = (Date.now() - new Date(p.född)) / 864e5; if (d > 0) document.getElementById('i-planet').textContent = '🔴 Du är ' + (d / 686.98).toFixed(1).replace('.', ',') + ' år på Mars'; }
 if (k && k.antal) document.getElementById('i-kod').textContent = '🔐 ' + k.antal + ' hemliga meddelanden';
 if (t && t.rekord) document.getElementById('i-tråkig').textContent = '🏆 Rekord: ' + (t.rekord >= 60 ? Math.floor(t.rekord / 60) + ' min ' : '') + Math.floor(t.rekord % 60) + ' s';
 if (u && u.antal) document.getElementById('i-ursäkt').textContent = '🙈 ' + u.antal + ' ursäkter påhittade';
+if (d && d.antal) document.getElementById('i-dum').textContent = '🤖 ' + d.antal + ' dumma svar';
+if (a && a.antal) document.getElementById('i-ansikte').textContent = '🔍 ' + a.antal + ' ansikten analyserade';
+if (b && b.vunnit) document.getElementById('i-knappen').textContent = '🏆 Vunnit ' + b.vunnit + ' gånger';
+else if (b && b.mest) document.getElementById('i-knappen').textContent = '😈 Tryckt ' + b.mest + ' gånger';
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>
